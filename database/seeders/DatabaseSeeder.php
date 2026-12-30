@@ -6,26 +6,43 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
     /**
-     * داده‌ی نمونه برای محیط توسعه. حساب‌های زیر فقط آزمایشی‌اند
-     * و قبل از انتشار باید حذف یا رمزشان عوض شود.
+     * داده‌ی نمونه. در توسعه حساب‌های آزمایشی با رمز password ساخته می‌شوند؛
+     * در production فقط مدیر ساخته می‌شود و رمزش از ADMIN_PASSWORD می‌آید.
      */
     public function run(): void
     {
         $this->call(LocationSeeder::class);
 
-        $admin = User::firstOrNew(['phone' => '09120000001']);
-        $admin->fill(['name' => 'مدیر فروشگاه', 'password' => 'password']);
+        $production = app()->isProduction();
+        $adminPhone = config('shop.admin.phone');
+        $adminPassword = config('shop.admin.password');
+
+        // روی سرور واقعی رمز پیش‌فرض ساخته نمی‌شود؛ رمز مدیر باید از ADMIN_PASSWORD بیاید.
+        if ($production && (! is_string($adminPassword) || mb_strlen($adminPassword) < 12)) {
+            throw new RuntimeException('در production باید ADMIN_PASSWORD (دست‌کم ۱۲ نویسه) تنظیم شده باشد.');
+        }
+
+        $admin = User::firstOrNew(['phone' => $adminPhone]);
+        $admin->name ??= 'مدیر فروشگاه';
+        // در production رمز مدیرِ موجود دست نمی‌خورد تا seed دوباره، رمز عوض‌شده را برنگرداند.
+        if (! $admin->exists || ! $production) {
+            $admin->password = $adminPassword ?: 'password';
+        }
         $admin->is_admin = true;
         $admin->save();
 
-        User::firstOrCreate(
-            ['phone' => '09120000002'],
-            ['name' => 'مشتری نمونه', 'password' => 'password']
-        );
+        // مشتری نمونه با رمز ساده فقط برای توسعه است.
+        if (! $production) {
+            User::firstOrCreate(
+                ['phone' => '09120000002'],
+                ['name' => 'مشتری نمونه', 'password' => 'password']
+            );
+        }
 
         // [نام دسته، نامک، [[نام محصول، قیمت به تومان، موجودی، توضیح], ...]]
         $catalog = [
