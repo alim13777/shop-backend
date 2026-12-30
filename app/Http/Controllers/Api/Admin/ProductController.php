@@ -56,6 +56,11 @@ class ProductController extends Controller
             'stock' => ['required', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
             'image' => ['nullable', 'image', 'max:2048'],
+        ], [
+            // uploaded: خود PHP فایل را نپذیرفته (معمولاً چون از upload_max_filesize بزرگ‌تر است).
+            'image.uploaded' => 'تصویر بارگذاری نشد؛ حجم آن باید کمتر از ۲ مگابایت باشد.',
+            'image.max' => 'حجم تصویر باید کمتر از ۲ مگابایت باشد.',
+            'image.image' => 'فایل انتخاب‌شده باید تصویر باشد (jpg، png یا webp).',
         ]);
 
         unset($data['image']);

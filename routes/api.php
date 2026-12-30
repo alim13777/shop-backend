@@ -45,6 +45,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('products', Admin\ProductController::class)->except('show');
         Route::apiResource('categories', Admin\CategoryController::class)->only(['store', 'update', 'destroy']);
         Route::get('/dashboard', [Admin\DashboardController::class, 'index']);
+        Route::apiResource('users', Admin\UserController::class)->except('show');
         Route::get('/provinces', [Admin\LocationController::class, 'index']);
         Route::post('/provinces', [Admin\LocationController::class, 'storeProvince']);
         Route::put('/provinces/{province}', [Admin\LocationController::class, 'updateProvince']);
