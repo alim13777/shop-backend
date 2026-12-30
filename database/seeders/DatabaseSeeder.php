@@ -64,7 +64,11 @@ class DatabaseSeeder extends Seeder
             $category = Category::firstOrCreate(['slug' => $slug], ['name' => $name]);
 
             foreach ($products as $i => [$productName, $price, $stock, $description]) {
-                Product::firstOrCreate(
+                // عکس نمونه، اگر فایلش در public/uploads/products باشد.
+                $photo = "uploads/products/commons-{$slug}-".($i + 1).'.jpg';
+                $photo = is_file(public_path($photo)) ? $photo : null;
+
+                $product = Product::firstOrCreate(
                     ['slug' => $slug.'-'.($i + 1)],
                     [
                         'category_id' => $category->id,
@@ -72,12 +76,15 @@ class DatabaseSeeder extends Seeder
                         'price' => $price,
                         'stock' => $stock,
                         'description' => $description,
-                        // عکس نمونه، اگر فایلش در public/uploads/products باشد.
-                        'image' => is_file(public_path("uploads/products/commons-{$slug}-".($i + 1).'.jpg'))
-                            ? "uploads/products/commons-{$slug}-".($i + 1).'.jpg'
-                            : null,
+                        'image' => $photo,
                     ]
                 );
+
+                // محصولی که قبل از اضافه شدن عکس‌ها ساخته شده (مثلاً روی سیستم دیگر) عکسش را همین‌جا می‌گیرد.
+                // عکسی که مدیر خودش گذاشته دست نمی‌خورد.
+                if ($photo && ! $product->image) {
+                    $product->update(['image' => $photo]);
+                }
             }
         }
     }
