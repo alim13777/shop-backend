@@ -11,9 +11,20 @@ class CatalogController extends Controller
 {
     public function categories()
     {
+        // عکس دسته همان عکس یکی از محصولات فعالِ عکس‌دار آن دسته است.
         return Category::withCount(['products' => fn ($q) => $q->where('is_active', true)])
+            ->addSelect(['image' => Product::select('image')
+                ->whereColumn('category_id', 'categories.id')
+                ->where('is_active', true)
+                ->whereNotNull('image')
+                ->orderBy('id')
+                ->limit(1)])
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->each(function (Category $category) {
+                $category->image_url = $category->image ? url($category->image) : null;
+                unset($category->image);
+            });
     }
 
     public function products(Request $request)
