@@ -70,7 +70,7 @@ class CartController extends Controller
 
     private function cart(Request $request)
     {
-        $items = $request->user()->cartItems()->with('product')->orderBy('id')->get();
+        $items = $request->user()->cartItems()->with('product.category')->orderBy('id')->get();
 
         return response()->json([
             'items' => $items,
