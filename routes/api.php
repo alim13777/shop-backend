@@ -1,0 +1,43 @@
+<?php
+
+use App\Http\Controllers\Api\AddressController;
+use App\Http\Controllers\Api\Admin;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CartController;
+use App\Http\Controllers\Api\CatalogController;
+use App\Http\Controllers\Api\OrderController;
+use App\Http\Middleware\EnsureAdmin;
+use Illuminate\Support\Facades\Route;
+
+// عمومی
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+
+Route::get('/categories', [CatalogController::class, 'categories']);
+Route::get('/products', [CatalogController::class, 'products']);
+Route::get('/products/{slug}', [CatalogController::class, 'product']);
+
+// کاربر واردشده
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/me', [AuthController::class, 'me']);
+    Route::post('/logout', [AuthController::class, 'logout']);
+
+    Route::get('/cart', [CartController::class, 'index']);
+    Route::post('/cart', [CartController::class, 'store']);
+    Route::patch('/cart/{item}', [CartController::class, 'update']);
+    Route::delete('/cart/{item}', [CartController::class, 'destroy']);
+
+    Route::apiResource('addresses', AddressController::class)->except('show');
+
+    Route::get('/orders', [OrderController::class, 'index']);
+    Route::post('/orders', [OrderController::class, 'store']);
+    Route::get('/orders/{order}', [OrderController::class, 'show']);
+
+    // مدیر
+    Route::middleware(EnsureAdmin::class)->prefix('admin')->group(function () {
+        Route::apiResource('products', Admin\ProductController::class)->except('show');
+        Route::apiResource('categories', Admin\CategoryController::class)->only(['store', 'update', 'destroy']);
+        Route::get('/orders', [Admin\OrderController::class, 'index']);
+        Route::patch('/orders/{order}', [Admin\OrderController::class, 'update']);
+    });
+});
