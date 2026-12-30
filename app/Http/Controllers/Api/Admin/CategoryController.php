@@ -38,6 +38,9 @@ class CategoryController extends Controller
                 'required', 'string', 'max:255', 'regex:/^[a-z0-9-]+$/',
                 Rule::unique('categories', 'slug')->ignore($category?->id),
             ],
+        ], [
+            'slug.unique' => 'این نامک قبلاً برای دسته‌ی دیگری استفاده شده است.',
+            'slug.regex' => 'نامک فقط می‌تواند حروف کوچک انگلیسی، عدد و خط تیره داشته باشد.',
         ]);
     }
 }
