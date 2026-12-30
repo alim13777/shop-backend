@@ -47,7 +47,7 @@ class DashboardController extends Controller
             'by_status' => collect(Order::STATUSES)->mapWithKeys(fn ($s) => [$s => (int) ($byStatus[$s] ?? 0)]),
             'days' => $days,
             'top_products' => OrderItem::selectRaw('product_name, SUM(quantity) as quantity, SUM(price * quantity) as amount')
-                ->whereHas('order', fn ($q) => $q->where('status', '!=', 'cancelled'))
+                ->whereIn('order_id', Order::where('status', '!=', 'cancelled')->select('id'))
                 ->groupBy('product_name')
                 ->orderByDesc('quantity')
                 ->limit(5)
