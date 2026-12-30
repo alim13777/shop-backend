@@ -11,7 +11,7 @@ class OrderController extends Controller
 {
     public function index()
     {
-        return Order::with(['items', 'user:id,name,email'])->latest('id')->get();
+        return Order::with(['items', 'user:id,name,phone'])->latest('id')->get();
     }
 
     public function update(Request $request, Order $order)
@@ -33,6 +33,6 @@ class OrderController extends Controller
             $order->update($data);
         }
 
-        return $order->load(['items', 'user:id,name,email']);
+        return $order->load(['items', 'user:id,name,phone']);
     }
 }

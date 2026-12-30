@@ -15,13 +15,13 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $admin = User::firstOrNew(['email' => 'admin@shop.test']);
+        $admin = User::firstOrNew(['phone' => '09120000001']);
         $admin->fill(['name' => 'مدیر فروشگاه', 'password' => 'password']);
         $admin->is_admin = true;
         $admin->save();
 
         User::firstOrCreate(
-            ['email' => 'user@shop.test'],
+            ['phone' => '09120000002'],
             ['name' => 'مشتری نمونه', 'password' => 'password']
         );
 
