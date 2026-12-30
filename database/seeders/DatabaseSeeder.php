@@ -15,6 +15,8 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        $this->call(LocationSeeder::class);
+
         $admin = User::firstOrNew(['phone' => '09120000001']);
         $admin->fill(['name' => 'مدیر فروشگاه', 'password' => 'password']);
         $admin->is_admin = true;

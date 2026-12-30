@@ -44,6 +44,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware(EnsureAdmin::class)->prefix('admin')->group(function () {
         Route::apiResource('products', Admin\ProductController::class)->except('show');
         Route::apiResource('categories', Admin\CategoryController::class)->only(['store', 'update', 'destroy']);
+        Route::get('/provinces', [Admin\LocationController::class, 'index']);
+        Route::post('/provinces', [Admin\LocationController::class, 'storeProvince']);
+        Route::put('/provinces/{province}', [Admin\LocationController::class, 'updateProvince']);
+        Route::delete('/provinces/{province}', [Admin\LocationController::class, 'destroyProvince']);
+        Route::post('/provinces/{province}/cities', [Admin\LocationController::class, 'storeCity']);
+        Route::put('/cities/{city}', [Admin\LocationController::class, 'updateCity']);
+        Route::delete('/cities/{city}', [Admin\LocationController::class, 'destroyCity']);
+
         Route::get('/orders', [Admin\OrderController::class, 'index']);
         Route::patch('/orders/{order}', [Admin\OrderController::class, 'update']);
     });

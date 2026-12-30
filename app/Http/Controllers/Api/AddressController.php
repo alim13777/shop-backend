@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Address;
+use App\Models\Province;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -45,26 +46,30 @@ class AddressController extends Controller
      */
     public function provinces()
     {
-        return config('iran.provinces');
+        return Province::with(['cities' => fn ($q) => $q->orderBy('name')])
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(fn (Province $p) => [$p->name => $p->cities->pluck('name')]);
     }
 
     private function validated(Request $request): array
     {
-        $provinces = config('iran.provinces');
-        $cities = $provinces[$request->input('province')] ?? [];
+        $province = is_string($request->input('province'))
+            ? Province::where('name', $request->input('province'))->first()
+            : null;
 
         return $request->validate([
             'title' => ['required', 'string', 'max:100'],
             'recipient' => ['required', 'string', 'max:255'],
             'phone' => ['required', 'string', 'max:20'],
-            'province' => ['required', 'string', Rule::in(array_keys($provinces))],
+            'province' => ['required', 'string', Rule::exists('provinces', 'name')],
             // شهرستان باید متعلق به همان استان انتخاب‌شده باشد.
-            'city' => ['required', 'string', Rule::in($cities)],
+            'city' => ['required', 'string', Rule::exists('cities', 'name')->where('province_id', $province?->id ?? 0)],
             'address' => ['required', 'string', 'max:1000'],
             'postal_code' => ['required', 'string', 'max:20'],
         ], [
-            'province.in' => 'استان را از فهرست انتخاب کنید.',
-            'city.in' => 'شهرستان را از فهرست همان استان انتخاب کنید.',
+            'province.exists' => 'استان را از فهرست انتخاب کنید.',
+            'city.exists' => 'شهرستان را از فهرست همان استان انتخاب کنید.',
         ]);
     }
 }
