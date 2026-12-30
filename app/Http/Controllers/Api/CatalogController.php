@@ -52,7 +52,7 @@ class CatalogController extends Controller
 
     public function product(string $slug)
     {
-        return Product::with('category')
+        return Product::with(['category', 'images'])
             ->where('is_active', true)
             ->where('slug', $slug)
             ->firstOrFail();
