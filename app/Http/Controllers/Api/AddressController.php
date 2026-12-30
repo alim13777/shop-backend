@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Address;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class AddressController extends Controller
 {
@@ -39,16 +40,31 @@ class AddressController extends Controller
         return response()->noContent();
     }
 
+    /**
+     * فهرست استان‌ها و شهرستان‌ها برای فرم آدرس.
+     */
+    public function provinces()
+    {
+        return config('iran.provinces');
+    }
+
     private function validated(Request $request): array
     {
+        $provinces = config('iran.provinces');
+        $cities = $provinces[$request->input('province')] ?? [];
+
         return $request->validate([
             'title' => ['required', 'string', 'max:100'],
             'recipient' => ['required', 'string', 'max:255'],
             'phone' => ['required', 'string', 'max:20'],
-            'province' => ['required', 'string', 'max:100'],
-            'city' => ['required', 'string', 'max:100'],
+            'province' => ['required', 'string', Rule::in(array_keys($provinces))],
+            // شهرستان باید متعلق به همان استان انتخاب‌شده باشد.
+            'city' => ['required', 'string', Rule::in($cities)],
             'address' => ['required', 'string', 'max:1000'],
             'postal_code' => ['required', 'string', 'max:20'],
+        ], [
+            'province.in' => 'استان را از فهرست انتخاب کنید.',
+            'city.in' => 'شهرستان را از فهرست همان استان انتخاب کنید.',
         ]);
     }
 }

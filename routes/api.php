@@ -17,6 +17,7 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10
 Route::get('/categories', [CatalogController::class, 'categories']);
 Route::get('/products', [CatalogController::class, 'products']);
 Route::get('/products/{slug}', [CatalogController::class, 'product']);
+Route::get('/provinces', [AddressController::class, 'provinces']);
 
 // بازگشت از درگاه پرداخت؛ مرورگر مشتری بدون توکن به این‌جا می‌آید.
 Route::get('/payments/callback', [PaymentController::class, 'callback'])->name('payments.callback');
