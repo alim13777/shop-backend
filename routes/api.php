@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CartController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PaymentController;
 use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,9 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10
 Route::get('/categories', [CatalogController::class, 'categories']);
 Route::get('/products', [CatalogController::class, 'products']);
 Route::get('/products/{slug}', [CatalogController::class, 'product']);
+
+// بازگشت از درگاه پرداخت؛ مرورگر مشتری بدون توکن به این‌جا می‌آید.
+Route::get('/payments/callback', [PaymentController::class, 'callback'])->name('payments.callback');
 
 // کاربر واردشده
 Route::middleware('auth:sanctum')->group(function () {
@@ -32,6 +36,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/orders', [OrderController::class, 'index']);
     Route::post('/orders', [OrderController::class, 'store']);
     Route::get('/orders/{order}', [OrderController::class, 'show']);
+    Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel']);
+    Route::post('/orders/{order}/pay', [PaymentController::class, 'start'])->middleware('throttle:10,1');
 
     // مدیر
     Route::middleware(EnsureAdmin::class)->prefix('admin')->group(function () {

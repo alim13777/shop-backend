@@ -24,9 +24,22 @@ class OrderController extends Controller
     }
 
     /**
+     * مشتری فقط سفارش پرداخت‌نشده‌ی خودش را می‌تواند لغو کند.
+     */
+    public function cancel(Request $request, Order $order)
+    {
+        abort_unless($order->user_id === $request->user()->id, 404);
+        abort_unless($order->status === 'pending_payment', 422, 'فقط سفارش پرداخت‌نشده قابل لغو است.');
+
+        $order->cancel();
+
+        return $order->load('items');
+    }
+
+    /**
      * ثبت سفارش از روی سبد خرید.
-     * پرداخت واقعی وصل نیست: سفارش با وضعیت pending_payment ساخته می‌شود
-     * و درگاه پرداخت باید بعد از همین نقطه اضافه شود.
+     * سفارش با وضعیت pending_payment ساخته می‌شود و موجودی همین‌جا کم می‌شود؛
+     * پرداخت در PaymentController انجام می‌شود.
      */
     public function store(Request $request)
     {
