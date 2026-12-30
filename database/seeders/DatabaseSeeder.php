@@ -72,6 +72,10 @@ class DatabaseSeeder extends Seeder
                         'price' => $price,
                         'stock' => $stock,
                         'description' => $description,
+                        // عکس نمونه، اگر فایلش در public/uploads/products باشد.
+                        'image' => is_file(public_path("uploads/products/commons-{$slug}-".($i + 1).'.jpg'))
+                            ? "uploads/products/commons-{$slug}-".($i + 1).'.jpg'
+                            : null,
                     ]
                 );
             }
