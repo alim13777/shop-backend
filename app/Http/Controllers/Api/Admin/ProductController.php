@@ -27,7 +27,7 @@ class ProductController extends Controller
         $data['image'] = $request->hasFile('image') ? $this->storeFile($request->file('image')) : null;
 
         $product = Product::create($data);
-        $this->storeExtraImages($request, $product);
+        $this->applyCover($request, $product, $this->storeExtraImages($request, $product));
 
         return response()->json($product->load(['category', 'images']), 201);
     }
@@ -42,7 +42,7 @@ class ProductController extends Controller
         }
 
         $product->update($data);
-        $this->storeExtraImages($request, $product);
+        $this->applyCover($request, $product, $this->storeExtraImages($request, $product));
 
         return $product->load(['category', 'images']);
     }
@@ -65,9 +65,22 @@ class ProductController extends Controller
         return response()->noContent();
     }
 
+    /** حذف عکس اصلی؛ اگر محصول عکس دیگری دارد، اولین آن‌ها عکس اصلی می‌شود. */
+    public function destroyCover(Product $product)
+    {
+        $this->deleteFile($product->image);
+        $next = $product->images()->first();
+        $product->update(['image' => $next?->path]);
+        $next?->delete();
+
+        return $product->load(['category', 'images']);
+    }
+
     private function validated(Request $request, ?Product $product = null): array
     {
-        $room = self::MAX_EXTRA_IMAGES - ($product ? $product->images()->count() : 0);
+        // اگر محصول هنوز عکس اصلی ندارد، یکی از عکس‌های تازه جای آن را می‌گیرد.
+        $room = self::MAX_EXTRA_IMAGES - ($product ? $product->images()->count() : 0)
+            + ($product?->image || $request->hasFile('image') ? 0 : 1);
 
         $data = $request->validate([
             'category_id' => ['required', 'integer', 'exists:categories,id'],
@@ -79,18 +92,20 @@ class ProductController extends Controller
             'image' => ['nullable', 'image', 'max:2048'],
             'images' => ['nullable', 'array', 'max:'.max(0, $room)],
             'images.*' => ['image', 'max:2048'],
+            // عکس اصلی: new:<شماره‌ی فایل تازه> یا image:<شناسه‌ی عکس ذخیره‌شده>
+            'cover' => ['nullable', 'string', 'regex:/^(new|image):\d+$/'],
         ], [
             // uploaded: خود PHP فایل را نپذیرفته (معمولاً چون از upload_max_filesize بزرگ‌تر است).
             'image.uploaded' => 'تصویر بارگذاری نشد؛ حجم آن باید کمتر از ۲ مگابایت باشد.',
             'image.max' => 'حجم تصویر باید کمتر از ۲ مگابایت باشد.',
             'image.image' => 'فایل انتخاب‌شده باید تصویر باشد (jpg، png یا webp).',
-            'images.max' => 'هر محصول حداکثر '.self::MAX_EXTRA_IMAGES.' عکس بیشتر می‌تواند داشته باشد.',
+            'images.max' => 'هر محصول حداکثر '.(self::MAX_EXTRA_IMAGES + 1).' عکس می‌تواند داشته باشد.',
             'images.*.uploaded' => 'یکی از عکس‌ها بارگذاری نشد؛ حجم هر عکس باید کمتر از ۲ مگابایت باشد.',
             'images.*.max' => 'حجم هر عکس باید کمتر از ۲ مگابایت باشد.',
             'images.*.image' => 'همه‌ی فایل‌های انتخاب‌شده باید تصویر باشند (jpg، png یا webp).',
         ]);
 
-        unset($data['image'], $data['images']);
+        unset($data['image'], $data['images'], $data['cover']);
         $data['is_active'] = $request->boolean('is_active', true);
 
         return $data;
@@ -109,11 +124,41 @@ class ProductController extends Controller
         return $slug;
     }
 
-    private function storeExtraImages(Request $request, Product $product): void
+    /** @return ProductImage[] عکس‌های تازه، به همان ترتیبی که فرستاده شده‌اند */
+    private function storeExtraImages(Request $request, Product $product): array
     {
+        $created = [];
         foreach ($request->file('images', []) as $file) {
-            $product->images()->create(['path' => $this->storeFile($file)]);
+            $created[] = $product->images()->create(['path' => $this->storeFile($file)]);
         }
+
+        return $created;
+    }
+
+    /**
+     * عکسی را که مدیر «عکس اصلی» علامت زده جای عکس اصلی می‌گذارد؛ عکس اصلی قبلی بین بقیه‌ی عکس‌ها می‌ماند.
+     * اگر محصول عکس اصلی ندارد و چیزی هم انتخاب نشده، اولین عکس تازه اصلی می‌شود.
+     *
+     * @param  ProductImage[]  $created
+     */
+    private function applyCover(Request $request, Product $product, array $created): void
+    {
+        [$kind, $n] = array_pad(explode(':', (string) $request->input('cover')), 2, null);
+
+        $target = match ($kind) {
+            'new' => $created[(int) $n] ?? null,
+            'image' => $product->images()->find((int) $n),
+            default => null,
+        };
+        $target ??= $product->image ? null : ($created[0] ?? null);
+
+        if (! $target) {
+            return;
+        }
+
+        $old = $product->image;
+        $product->update(['image' => $target->path]);
+        $old ? $target->update(['path' => $old]) : $target->delete();
     }
 
     private function storeFile(UploadedFile $file): string

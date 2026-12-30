@@ -44,6 +44,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware(EnsureAdmin::class)->prefix('admin')->group(function () {
         Route::apiResource('products', Admin\ProductController::class)->except('show');
         Route::delete('/product-images/{image}', [Admin\ProductController::class, 'destroyImage']);
+        Route::delete('/products/{product}/cover', [Admin\ProductController::class, 'destroyCover']);
         Route::apiResource('categories', Admin\CategoryController::class)->only(['store', 'update', 'destroy']);
         Route::get('/dashboard', [Admin\DashboardController::class, 'index']);
         Route::apiResource('users', Admin\UserController::class)->except('show');
