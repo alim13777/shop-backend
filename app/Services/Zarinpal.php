@@ -19,9 +19,19 @@ class Zarinpal
             : 'https://payment.zarinpal.com';
     }
 
+    /** کد پذیرنده‌ی آزمایشی: سندباکس هر UUID معتبری را می‌پذیرد و پولی جابه‌جا نمی‌شود. */
+    private const SANDBOX_MERCHANT_ID = '5fcb5d42-ad08-4bf1-80e4-aa4e8151f687';
+
     private function merchantId(): string
     {
-        return config('shop.zarinpal.merchant_id')
+        $merchantId = config('shop.zarinpal.merchant_id');
+
+        // در سندباکس بدون تنظیم هم کار می‌کند؛ درگاه واقعی حتماً کد پذیرنده‌ی خودش را می‌خواهد.
+        if (! $merchantId && config('shop.zarinpal.sandbox')) {
+            return self::SANDBOX_MERCHANT_ID;
+        }
+
+        return $merchantId
             ?: throw new RuntimeException('ZARINPAL_MERCHANT_ID در فایل .env تنظیم نشده است.');
     }
 
