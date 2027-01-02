@@ -9,13 +9,14 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->string('password')->nullable()->change();
+            $table->dropColumn('password');
         });
     }
 
     public function down(): void
     {
-        // Passwordless users cannot be safely migrated back to a NOT NULL password.
-        // Existing password hashes remain intact for legacy rows.
+        Schema::table('users', function (Blueprint $table) {
+            $table->string('password')->nullable();
+        });
     }
 };
