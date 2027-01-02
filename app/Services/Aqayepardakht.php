@@ -7,12 +7,14 @@ use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
- * اتصال به درگاه آقای پرداخت.
- * مطابق SDK رسمی: POST /v3/pay و POST /v3/verify
- * مبلغ‌ها در این پروژه به تومان هستند.
+ * Aqayepardakht API v2 integration.
+ * Amounts in this application are stored and sent in Toman.
  */
 class Aqayepardakht
 {
+    private const API_URL = 'https://panel.aqayepardakht.ir/api/v2';
+    private const PAYMENT_URL = 'https://panel.aqayepardakht.ir/startpay/';
+
     private array $lastResponseMetadata = [];
 
     public function lastResponseMetadata(): array
@@ -20,90 +22,124 @@ class Aqayepardakht
         return $this->lastResponseMetadata;
     }
 
-    private const API_URL = 'https://api.aqayepardakht.ir/v3';
-    private const PAYMENT_URL = 'https://api.aqayepardakht.ir/startpay/';
-
     private function pin(): string
     {
         return (string) (config('services.aqayepardakht.pin')
             ?: throw new RuntimeException('AQAYEPARDAKHT_PIN در تنظیمات سرور تعریف نشده است.'));
     }
 
+    private function isSandbox(): bool
+    {
+        return (bool) config('services.aqayepardakht.sandbox', false);
+    }
+
     private function http()
     {
-        return Http::acceptJson()->asForm()->timeout((int) config('services.aqayepardakht.timeout', 20));
+        return Http::acceptJson()
+            ->asJson()
+            ->timeout((int) config('services.aqayepardakht.timeout', 20));
+    }
+
+    private function rememberResponse($response): array
+    {
+        $body = $response->json();
+        $responseData = is_array($body)
+            ? $body
+            : ['raw_body' => mb_substr((string) $response->body(), 0, 2000)];
+
+        $this->lastResponseMetadata = [
+            'http_status' => $response->status(),
+            'response_data' => $responseData,
+        ];
+
+        return is_array($body) ? $body : [];
+    }
+
+    private function throwProviderError(string $operation, $response, array $body): never
+    {
+        $providerCode = isset($body['code']) ? (string) $body['code'] : (string) $response->status();
+        $providerMessage = $body['message'] ?? $body['error'] ?? 'پاسخ نامعتبر از درگاه';
+        $message = $operation.' آقای پرداخت ناموفق بود (کد '.$providerCode.'): '.$providerMessage;
+
+        throw new PaymentGatewayException(
+            $message,
+            $response->status(),
+            $providerCode,
+            (string) $providerMessage,
+            $this->lastResponseMetadata['response_data'] ?? $body,
+        );
     }
 
     /**
-     * ایجاد درخواست پرداخت و دریافت tracking_code.
+     * Create a payment and return the provider transid.
      */
-    public function request(int $amount, string $description, string $callbackUrl, ?string $phone = null, ?string $name = null, ?string $invoiceId = null): string
-    {
-        // محدودیت مبلغ مطابق اعتبارسنجی SDK رسمی آقای پرداخت
-        if ($amount <= 1000 || $amount >= 100000000) {
-            throw new RuntimeException('مبلغ پرداخت باید بیشتر از ۱۰۰۰ و کمتر از ۱۰۰٬۰۰۰٬۰۰۰ تومان باشد.');
+    public function request(
+        int $amount,
+        string $description,
+        string $callbackUrl,
+        ?string $phone = null,
+        ?string $name = null,
+        ?string $invoiceId = null
+    ): string {
+        if ($amount < 1000 || $amount > 400000000) {
+            throw new RuntimeException('مبلغ پرداخت باید بین ۱٬۰۰۰ تا ۴۰۰٬۰۰۰٬۰۰۰ تومان باشد.');
         }
+
+        $callbackUrl = (string) (config('services.aqayepardakht.callback_url') ?: $callbackUrl);
 
         $payload = [
             'pin' => $this->pin(),
             'amount' => $amount,
-            'description' => $description,
             'callback' => $callbackUrl,
+            'callback_method' => 'GET',
+            'description' => $description,
         ];
 
-        if ($phone) $payload['phone'] = $phone;
-        if ($name) $payload['name'] = $name;
-        if ($invoiceId) $payload['invoice_id'] = $invoiceId;
-
-        $response = $this->http()->post(self::API_URL.'/pay', $payload);
-        $body = $response->json();
-        $this->lastResponseMetadata = [
-            'http_status' => $response->status(),
-            'response_data' => is_array($body) ? $body : [],
-        ];
-
-        $trackingCode = data_get($body, 'tracking_code');
-        if (! $response->successful() || ! is_array($body) || ($body['status'] ?? null) === 'error' || ! $trackingCode) {
-            $message = is_array($body) ? ($body['message'] ?? 'پاسخ نامعتبر از درگاه') : 'پاسخ نامعتبر از درگاه';
-            $code = is_array($body) ? ($body['code'] ?? $response->status()) : $response->status();
-            throw new PaymentGatewayException("آقای پرداخت درخواست را نپذیرفت (کد {$code}): {$message}", $response->status(), is_numeric($code) ? (string) $code : null, (string) $message, is_array($body) ? $body : []);
+        if ($phone) {
+            $payload['mobile'] = $phone;
+        }
+        if ($invoiceId) {
+            $payload['invoice_id'] = $invoiceId;
         }
 
-        return (string) $trackingCode;
+        $response = $this->http()->post(self::API_URL.'/create', $payload);
+        $body = $this->rememberResponse($response);
+
+        $transId = $body['transid'] ?? null;
+        if (! $response->successful() || ($body['status'] ?? null) !== 'success' || ! $transId) {
+            $this->throwProviderError('ایجاد تراکنش', $response, $body);
+        }
+
+        return (string) $transId;
     }
 
-    public function startUrl(string $trackingCode): string
+    public function startUrl(string $transId): string
     {
-        return self::PAYMENT_URL.rawurlencode($trackingCode);
+        $path = $this->isSandbox() ? 'sandbox/' : '';
+        return self::PAYMENT_URL.$path.rawurlencode($transId);
     }
 
     /**
-     * تأیید تراکنش با مبلغ ثبت‌شده در دیتابیس، نه مبلغ دریافتی از callback.
+     * Verify using the amount saved in our database, never callback input.
      *
      * @return array{ref_id: string, card_pan: ?string}
      */
-    public function verify(int $amount, string $trackingCode, ?string $trackingNumber = null): array
+    public function verify(int $amount, string $transId, ?string $trackingNumber = null, ?string $cardNumber = null): array
     {
         $response = $this->http()->post(self::API_URL.'/verify', [
             'pin' => $this->pin(),
-            'tracking_code' => $trackingCode,
             'amount' => $amount,
+            'transid' => $transId,
         ]);
-        $body = $response->json();
-        $this->lastResponseMetadata = [
-            'http_status' => $response->status(),
-            'response_data' => is_array($body) ? $body : [],
-        ];
+        $body = $this->rememberResponse($response);
 
-        if (! $response->successful() || ! is_array($body) || ($body['status'] ?? null) === 'error') {
-            $message = is_array($body) ? ($body['message'] ?? 'تأیید تراکنش ناموفق بود') : 'پاسخ نامعتبر از درگاه';
-            $code = is_array($body) ? ($body['code'] ?? $response->status()) : $response->status();
-            throw new PaymentGatewayException("تأیید پرداخت در آقای پرداخت ناموفق بود (کد {$code}): {$message}", $response->status(), is_numeric($code) ? (string) $code : null, (string) $message, is_array($body) ? $body : []);
+        if (! $response->successful() || ($body['status'] ?? null) !== 'success' || (string) ($body['code'] ?? '') !== '1') {
+            $this->throwProviderError('تأیید تراکنش', $response, $body);
         }
 
         return [
-            'ref_id' => (string) ($body['tracking_number'] ?? $trackingNumber ?? $trackingCode),
-            'card_pan' => $body['card_number'] ?? $body['card_pan'] ?? null,
+            'ref_id' => (string) ($trackingNumber ?: $transId),
+            'card_pan' => $cardNumber,
         ];
     }
 }
