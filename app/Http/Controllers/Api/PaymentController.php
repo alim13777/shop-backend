@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Exceptions\PaymentGatewayException;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\OrderStatusSms;
 use App\Models\Payment;
 use App\Services\Aqayepardakht;
-use App\Services\MelipayamakSms;
 use App\Services\PaymentLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -77,7 +77,7 @@ class PaymentController extends Controller
         return ['url' => $gateway->startUrl($trackingCode)];
     }
 
-    public function callback(Request $request, Aqayepardakht $gateway, MelipayamakSms $sms, PaymentLogger $paymentLogger)
+    public function callback(Request $request, Aqayepardakht $gateway, PaymentLogger $paymentLogger)
     {
         $trackingCode = (string) ($request->input('transid') ?? $request->query('transid') ?? $request->input('tracking_code') ?? $request->query('tracking_code', ''));
         $trackingNumber = $request->input('tracking_number') ?? $request->query('tracking_number');
@@ -173,6 +173,7 @@ class PaymentController extends Controller
                 'paid_at' => now(),
                 'ref_id' => $result['ref_id'],
             ]);
+            OrderStatusSms::enqueue($lockedOrder);
 
             return true;
         });
@@ -186,7 +187,6 @@ class PaymentController extends Controller
                 'response_data' => array_merge($gateway->lastResponseMetadata()['response_data'] ?? [], ['ref_id' => $result['ref_id']]),
             ], $request);
 
-            $sms->sendOrderStatus($payment->order);
         } elseif ($payment->status === 'paid') {
             $paymentLogger->log('duplicate_payment_callback', 'info', $order, $payment, [
                 'provider_message' => 'این پرداخت قبلاً در درخواست هم‌زمان دیگری تأیید شده بود.',
