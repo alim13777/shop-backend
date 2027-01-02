@@ -71,7 +71,16 @@ class MelipayamakSms
      * Converts Melipayamak's documented response codes into actionable errors.
      * A numeric RecId (or status 1) means the request was accepted.
      */
-    private function post(string $method, array $payload): void
+    private function post(
+        string $method,
+        array $payload,
+        string $type,
+        string $phone,
+        ?string $sender = null,
+        ?string $bodyId = null,
+        int $messageLength = 0,
+        ?Order $order = null
+    ): void
     {
         $config = config('services.melipayamak', []);
         $startedAt = microtime(true);
