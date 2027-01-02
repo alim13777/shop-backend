@@ -27,7 +27,7 @@ class OrderController extends Controller
     /**
      * مشتری فقط سفارش پرداخت‌نشده‌ی خودش را می‌تواند لغو کند.
      */
-    public function cancel(Request $request, Order $order, MelipayamakSms $sms)
+    public function cancel(Request $request, Order $order)
     {
         abort_unless($order->user_id === $request->user()->id, 404);
         abort_unless($order->status === 'pending_payment', 422, 'فقط سفارش پرداخت‌نشده قابل لغو است.');
