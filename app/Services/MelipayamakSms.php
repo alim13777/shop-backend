@@ -15,7 +15,7 @@ class MelipayamakSms
         $bodyId = config('services.melipayamak.otp_body_id');
         if (! $bodyId) throw new RuntimeException('MELIPAYAMAK_OTP_BODY_ID is not configured.');
 
-        $this->sendPattern($phone, [(string) $code], (int) $bodyId);
+        $this->sendPattern($phone, (string) $code, (int) $bodyId);
     }
 
     public function sendOrderStatus(Order $order): void
@@ -36,16 +36,14 @@ class MelipayamakSms
         ];
 
         try {
-            $this->sendPattern($order->phone, [
-                (string) $order->id,
-                $labels[$order->status] ?? $order->status,
-            ], (int) $bodyId);
+            $message = "سفارش شما شماره {$order->id} اکنون در وضعیت «".($labels[$order->status] ?? $order->status)."» قرار دارد.";
+            $this->sendPattern($order->phone, $message, (int) $bodyId);
         } catch (Throwable $e) {
             Log::error('Order status SMS failed.', ['order_id' => $order->id, 'error' => $e->getMessage()]);
         }
     }
 
-    private function sendPattern(string $phone, array $variables, int $bodyId): void
+    private function sendPattern(string $phone, string $text, int $bodyId): void
     {
         $username = config('services.melipayamak.username');
         $password = config('services.melipayamak.password');
@@ -59,7 +57,7 @@ class MelipayamakSms
             [
                 'username' => $username,
                 'password' => $password,
-                'text' => implode(',', $variables),
+                'text' => $text,
                 'to' => $phone,
                 'bodyId' => $bodyId,
             ]
