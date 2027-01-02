@@ -1,57 +1,101 @@
 <?php
 
-namespace App\Http\Controllers\Api;
+namespace App\\Http\\Controllers\\Api;
 
-use App\Http\Controllers\Controller;
-use App\Models\User;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules\Password;
-use Illuminate\Validation\ValidationException;
+use App\\Http\\Controllers\\Controller;
+use App\\Models\\User;
+use App\\Services\\MelipayamakSms;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\Cache;
+use Illuminate\\Support\\Facades\\Hash;
+use Illuminate\\Validation\\ValidationException;
 
 class AuthController extends Controller
 {
-    private const PHONE_RULE = 'regex:/^09\d{9}$/';
-
-    private const PHONE_MESSAGES = [
-        'phone.regex' => 'شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.',
-        'phone.unique' => 'این شماره موبایل قبلاً ثبت شده است.',
-    ];
-
-    public function register(Request $request)
+    public function sendOtp(Request $request, MelipayamakSms $sms)
     {
-        $this->normalizePhone($request);
-
+        $request->merge(['phone' => $this->normalizePhone($request->input('phone'))]);
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', self::PHONE_RULE, 'unique:users,phone'],
-            'password' => ['required', 'confirmed', Password::min(8)],
-        ], self::PHONE_MESSAGES);
+            'phone' => ['required', 'regex:/^09\\d{9}$/'],
+            'purpose' => ['required', 'in:login,register'],
+            'name' => ['required_if:purpose,register', 'nullable', 'string', 'max:255'],
+        ], ['phone.regex' => 'شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.']);
 
-        $user = User::create($data);
+        $exists = User::where('phone', $data['phone'])->exists();
+        if ($data['purpose'] === 'register' && $exists) {
+            throw ValidationException::withMessages(['phone' => ['این شماره موبایل قبلاً ثبت شده است.']]);
+        }
+        if ($data['purpose'] === 'login' && ! $exists) {
+            throw ValidationException::withMessages(['phone' => ['حسابی با این شماره موبایل پیدا نشد. ابتدا ثبت‌نام کنید.']]);
+        }
 
-        return response()->json([
-            'user' => $user,
-            'token' => $user->createToken('web')->plainTextToken,
-        ], 201);
+        $key = 'auth-otp:'.$data['phone'];
+        if (! Cache::add($key.':cooldown', true, now()->addSeconds(60))) {
+            throw ValidationException::withMessages(['phone' => ['لطفاً قبل از درخواست کد جدید ۶۰ ثانیه صبر کنید.']]);
+        }
+
+        $code = (string) random_int(100000, 999999);
+        Cache::put($key, [
+            'hash' => Hash::make($code),
+            'purpose' => $data['purpose'],
+            'name' => $data['name'] ?? null,
+            'attempts' => 0,
+        ], now()->addMinutes(5));
+
+        try {
+            $sms->sendOtp($data['phone'], $code);
+        } catch (\\Throwable $e) {
+            Cache::forget($key);
+            Cache::forget($key.':cooldown');
+            report($e);
+            abort(503, 'ارسال پیامک انجام نشد. تنظیمات پنل پیامکی را بررسی کنید و دوباره تلاش کنید.');
+        }
+
+        return response()->json(['message' => 'کد تأیید ارسال شد.', 'expires_in' => 300, 'resend_after' => 60]);
     }
 
-    public function login(Request $request)
+    public function verifyOtp(Request $request)
     {
-        $this->normalizePhone($request);
-
+        $request->merge(['phone' => $this->normalizePhone($request->input('phone'))]);
         $data = $request->validate([
-            'phone' => ['required', 'string', self::PHONE_RULE],
-            'password' => ['required', 'string'],
-        ], self::PHONE_MESSAGES);
+            'phone' => ['required', 'regex:/^09\\d{9}$/'],
+            'code' => ['required', 'digits:6'],
+            'purpose' => ['required', 'in:login,register'],
+        ]);
 
-        $user = User::where('phone', $data['phone'])->first();
-
-        if (! $user || ! Hash::check($data['password'], $user->password)) {
-            throw ValidationException::withMessages([
-                'phone' => ['شماره موبایل یا رمز عبور اشتباه است.'],
-            ]);
+        $key = 'auth-otp:'.$data['phone'];
+        $otp = Cache::get($key);
+        if (! $otp || $otp['purpose'] !== $data['purpose']) {
+            throw ValidationException::withMessages(['code' => ['کد تأیید منقضی شده است. دوباره درخواست کد بدهید.']]);
         }
+
+        if ($otp['attempts'] >= 5) {
+            Cache::forget($key);
+            throw ValidationException::withMessages(['code' => ['تعداد تلاش‌های ناموفق بیش از حد مجاز است.']]);
+        }
+
+        if (! Hash::check($data['code'], $otp['hash'])) {
+            $otp['attempts']++;
+            Cache::put($key, $otp, now()->addMinutes(5));
+            throw ValidationException::withMessages(['code' => ['کد تأیید صحیح نیست.']]);
+        }
+
+        if ($data['purpose'] === 'register') {
+            if (User::where('phone', $data['phone'])->exists()) {
+                Cache::forget($key);
+                throw ValidationException::withMessages(['phone' => ['این شماره موبایل قبلاً ثبت شده است.']]);
+            }
+            $user = User::create(['name' => $otp['name'], 'phone' => $data['phone']]);
+        } else {
+            $user = User::where('phone', $data['phone'])->first();
+            if (! $user) {
+                Cache::forget($key);
+                throw ValidationException::withMessages(['phone' => ['حساب کاربری پیدا نشد.']]);
+            }
+        }
+
+        Cache::forget($key);
+        Cache::forget($key.':cooldown');
 
         return response()->json([
             'user' => $user,
@@ -67,35 +111,19 @@ class AuthController extends Controller
     public function logout(Request $request)
     {
         $request->user()->currentAccessToken()->delete();
-
         return response()->noContent();
     }
 
-    /**
-     * شماره را یک‌دست می‌کند تا یک نفر با چند شکلِ نوشتن دو حساب نسازد:
-     * رقم فارسی و عربی به لاتین، حذف فاصله و خط تیره، و ‎+98 / 0098 / 98 به صفر.
-     */
-    private function normalizePhone(Request $request): void
+    private function normalizePhone(?string $phone): ?string
     {
-        $phone = $request->input('phone');
-
-        if (! is_string($phone)) {
-            return;
-        }
-
+        if (! is_string($phone)) return null;
         $phone = strtr($phone, [
-            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
-            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
-            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
-            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9',
+            '٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9',
         ]);
-        $phone = preg_replace('/[\s\-()]+/u', '', $phone);
-        $phone = preg_replace('/^(\+98|0098|98)(?=9\d{9}$)/', '0', $phone);
-
-        if (preg_match('/^9\d{9}$/', $phone)) {
-            $phone = '0'.$phone;
-        }
-
-        $request->merge(['phone' => $phone]);
+        $phone = preg_replace('/[\\s\\-()]+/u', '', $phone);
+        $phone = preg_replace('/^(\\+98|0098|98)(?=9\\d{9}$)/', '0', $phone);
+        if (preg_match('/^9\\d{9}$/', $phone)) $phone = '0'.$phone;
+        return $phone;
     }
 }
