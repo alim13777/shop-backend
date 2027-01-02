@@ -21,14 +21,25 @@ class PaymentController extends Controller
         abort_unless($order->user_id === $request->user()->id, 404);
         abort_unless($order->status === 'pending_payment', 422, 'این سفارش قابل پرداخت نیست.');
 
+        $amount = (int) $order->total;
+        if ($amount <= 1000 || $amount >= 100000000) {
+            $message = 'مبلغ پرداخت باید بیشتر از ۱٬۰۰۰ و کمتر از ۱۰۰٬۰۰۰٬۰۰۰ تومان باشد.';
+            $paymentLogger->log('payment_amount_invalid', 'failed', $order, null, [
+                'error_message' => $message,
+                'request_data' => ['amount' => $amount],
+            ], $request);
+
+            return response()->json(['message' => $message], 422);
+        }
+
         $startedAt = microtime(true);
         $paymentLogger->log('payment_request_started', 'pending', $order, null, [
-            'request_data' => ['amount' => (int) $order->total, 'callback' => route('payments.callback')],
+            'request_data' => ['amount' => $amount, 'callback' => route('payments.callback')],
         ], $request);
 
         try {
             $trackingCode = $gateway->request(
-                (int) $order->total,
+                $amount,
                 "پرداخت سفارش شماره {$order->id}",
                 route('payments.callback'),
                 $order->phone,
