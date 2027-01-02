@@ -12,7 +12,7 @@ class MelipayamakSms
 {
     public function sendOtp(string $phone, string $code): void
     {
-        $this->sendSimpleSms($phone, "کد تایید شما: {$code}");
+        $this->send($phone, "کد تایید شما: {$code}");
     }
 
     public function sendOrderStatus(Order $order): void
@@ -28,46 +28,62 @@ class MelipayamakSms
 
         try {
             $status = $labels[$order->status] ?? $order->status;
-            $message = "سفارش شما شماره {$order->id} اکنون در وضعیت «{$status}» قرار دارد.";
-            $this->sendSimpleSms($order->phone, $message);
+            $text = "سفارش شما شماره {$order->id} اکنون در وضعیت «{$status}» قرار دارد.";
+            $this->send($order->phone, $text);
         } catch (Throwable $e) {
-            Log::error('Order status SMS failed.', [
+            // Do not log message text, credentials, or provider response bodies.
+            Log::warning('Melipayamak order SMS failed.', [
                 'order_id' => $order->id,
-                'error' => $e->getMessage(),
+                'error_type' => class_basename($e),
             ]);
         }
     }
 
-    private function sendSimpleSms(string $phone, string $text): void
+    private function send(string $mobile, string $text): void
     {
-        $username = config('services.melipayamak.username');
-        $password = config('services.melipayamak.password');
-        $from = config('services.melipayamak.from');
+        $config = config('services.melipayamak', []);
+        $username = $config['username'] ?? null;
+        $password = $config['password'] ?? null;
+        $number = $config['number'] ?? null;
+        $timeout = (int) ($config['timeout'] ?? 20);
+        $baseUrl = rtrim($config['base_url'] ?? 'https://rest.payamak-panel.com', '/');
 
-        if (! $username || ! $password || ! $from) {
-            throw new RuntimeException('Melipayamak credentials or sender number are not configured.');
+        if (! $username || ! $password || ! $number) {
+            throw new RuntimeException('Melipayamak is not configured.');
         }
 
-        $response = Http::asForm()
-            ->timeout(20)
-            ->post('https://rest.payamak-panel.com/api/SendSMS/SendSMS', [
-                'username' => $username,
-                'password' => $password,
-                'from' => $from,
-                'to' => $phone,
-                'text' => $text,
-                'isflash' => false,
-            ])
-            ->throw();
+        try {
+            $response = Http::asForm()
+                ->acceptJson()
+                ->timeout($timeout)
+                ->post($baseUrl.'/api/SendSMS/SendSMS', [
+                    'username' => $username,
+                    'password' => $password,
+                    'to' => $mobile,
+                    'from' => $number,
+                    'text' => $text,
+                    'isFlash' => 'false',
+                ]);
+        } catch (Throwable $e) {
+            throw new RuntimeException('Melipayamak connection failed ('.class_basename($e).').', 0, $e);
+        }
 
-        $raw = trim($response->body());
-        $decoded = $response->json();
-        $value = is_array($decoded)
-            ? ($decoded['Value'] ?? $decoded['value'] ?? null)
-            : $raw;
+        $value = $response->json('Value');
+        $value = is_scalar($value) && ctype_digit((string) $value) ? (string) $value : '';
+        $status = $response->json('RetStatus');
 
-        if ($raw === '' || (is_numeric($value) && (int) $value < 0)) {
-            throw new RuntimeException('Melipayamak rejected the SMS request: '.$raw);
+        if (
+            ! $response->successful()
+            || ! is_numeric($status)
+            || (int) $status !== 1
+            || strlen($value) < 6
+        ) {
+            $numericStatus = is_numeric($status) ? (string) (int) $status : 'none';
+            throw new RuntimeException(sprintf(
+                'Melipayamak rejected SMS (http=%d status=%s).',
+                $response->status(),
+                $numericStatus
+            ));
         }
     }
 }
