@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Models\Order;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
 
@@ -12,20 +12,11 @@ class MelipayamakSms
 {
     public function sendOtp(string $phone, string $code): void
     {
-        $bodyId = config('services.melipayamak.otp_body_id');
-        if (! $bodyId) throw new RuntimeException('MELIPAYAMAK_OTP_BODY_ID is not configured.');
-
-        $this->sendPattern($phone, (string) $code, (int) $bodyId);
+        $this->sendSimpleSms($phone, "کد تایید شما: {$code}");
     }
 
     public function sendOrderStatus(Order $order): void
     {
-        $bodyId = config('services.melipayamak.order_body_id');
-        if (! $bodyId) {
-            Log::warning('Order SMS skipped: MELIPAYAMAK_ORDER_BODY_ID is not configured.', ['order_id' => $order->id]);
-            return;
-        }
-
         $labels = [
             'pending_payment' => 'در انتظار پرداخت',
             'paid' => 'پرداخت‌شده',
@@ -36,36 +27,44 @@ class MelipayamakSms
         ];
 
         try {
-            $message = "سفارش شما شماره {$order->id} اکنون در وضعیت «".($labels[$order->status] ?? $order->status)."» قرار دارد.";
-            $this->sendPattern($order->phone, $message, (int) $bodyId);
+            $status = $labels[$order->status] ?? $order->status;
+            $message = "سفارش شما شماره {$order->id} اکنون در وضعیت «{$status}» قرار دارد.";
+            $this->sendSimpleSms($order->phone, $message);
         } catch (Throwable $e) {
-            Log::error('Order status SMS failed.', ['order_id' => $order->id, 'error' => $e->getMessage()]);
+            Log::error('Order status SMS failed.', [
+                'order_id' => $order->id,
+                'error' => $e->getMessage(),
+            ]);
         }
     }
 
-    private function sendPattern(string $phone, string $text, int $bodyId): void
+    private function sendSimpleSms(string $phone, string $text): void
     {
         $username = config('services.melipayamak.username');
         $password = config('services.melipayamak.password');
-        if (! $username || ! $password) {
-            throw new RuntimeException('Melipayamak credentials are not configured.');
+        $from = config('services.melipayamak.from');
+
+        if (! $username || ! $password || ! $from) {
+            throw new RuntimeException('Melipayamak credentials or sender number are not configured.');
         }
 
-        // REST API رسمی ملی پیامک؛ متن کامل به‌عنوان تنها متغیر پترن ارسال می‌شود.
-        $response = Http::asForm()->timeout(20)->post(
-            'https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber',
-            [
+        $response = Http::asForm()
+            ->timeout(20)
+            ->post('https://rest.payamak-panel.com/api/SendSMS/SendSimpleSMS2', [
                 'username' => $username,
                 'password' => $password,
-                'text' => $text,
+                'from' => $from,
                 'to' => $phone,
-                'bodyId' => $bodyId,
-            ]
-        )->throw();
+                'text' => $text,
+                'isflash' => false,
+            ])
+            ->throw();
 
         $raw = trim($response->body());
         $decoded = $response->json();
-        $value = is_array($decoded) ? ($decoded['Value'] ?? $decoded['value'] ?? null) : $raw;
+        $value = is_array($decoded)
+            ? ($decoded['Value'] ?? $decoded['value'] ?? null)
+            : $raw;
 
         if ($raw === '' || (is_numeric($value) && (int) $value < 0)) {
             throw new RuntimeException('Melipayamak rejected the SMS request: '.$raw);
