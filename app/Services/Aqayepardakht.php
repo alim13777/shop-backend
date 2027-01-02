@@ -54,7 +54,7 @@ class Aqayepardakht
         if (! $response->successful() || ! is_array($body) || ($body['status'] ?? null) === 'error' || ! $trackingCode) {
             $message = is_array($body) ? ($body['message'] ?? 'پاسخ نامعتبر از درگاه') : 'پاسخ نامعتبر از درگاه';
             $code = is_array($body) ? ($body['code'] ?? $response->status()) : $response->status();
-            throw new RuntimeException("آقای پرداخت درخواست را نپذیرفت (کد {$code}): {$message}");
+            throw new RuntimeException("آقای پرداخت درخواست را نپذیرفت (کد {$code}): {$message}", is_numeric($code) ? (int) $code : 0);
         }
 
         return (string) $trackingCode;
@@ -82,7 +82,7 @@ class Aqayepardakht
         if (! $response->successful() || ! is_array($body) || ($body['status'] ?? null) === 'error') {
             $message = is_array($body) ? ($body['message'] ?? 'تأیید تراکنش ناموفق بود') : 'پاسخ نامعتبر از درگاه';
             $code = is_array($body) ? ($body['code'] ?? $response->status()) : $response->status();
-            throw new RuntimeException("تأیید پرداخت در آقای پرداخت ناموفق بود (کد {$code}): {$message}");
+            throw new RuntimeException("تأیید پرداخت در آقای پرداخت ناموفق بود (کد {$code}): {$message}", is_numeric($code) ? (int) $code : 0);
         }
 
         return [
