@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\PaymentGatewayException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -12,6 +13,13 @@ use RuntimeException;
  */
 class Aqayepardakht
 {
+    private array $lastResponseMetadata = [];
+
+    public function lastResponseMetadata(): array
+    {
+        return $this->lastResponseMetadata;
+    }
+
     private const API_URL = 'https://api.aqayepardakht.ir/v3';
     private const PAYMENT_URL = 'https://api.aqayepardakht.ir/startpay/';
 
@@ -49,12 +57,16 @@ class Aqayepardakht
 
         $response = $this->http()->post(self::API_URL.'/pay', $payload);
         $body = $response->json();
+        $this->lastResponseMetadata = [
+            'http_status' => $response->status(),
+            'response_data' => is_array($body) ? $body : [],
+        ];
 
         $trackingCode = data_get($body, 'tracking_code');
         if (! $response->successful() || ! is_array($body) || ($body['status'] ?? null) === 'error' || ! $trackingCode) {
             $message = is_array($body) ? ($body['message'] ?? 'پاسخ نامعتبر از درگاه') : 'پاسخ نامعتبر از درگاه';
             $code = is_array($body) ? ($body['code'] ?? $response->status()) : $response->status();
-            throw new RuntimeException("آقای پرداخت درخواست را نپذیرفت (کد {$code}): {$message}", is_numeric($code) ? (int) $code : 0);
+            throw new PaymentGatewayException("آقای پرداخت درخواست را نپذیرفت (کد {$code}): {$message}", $response->status(), is_numeric($code) ? (string) $code : null, (string) $message, is_array($body) ? $body : []);
         }
 
         return (string) $trackingCode;
@@ -78,11 +90,15 @@ class Aqayepardakht
             'amount' => $amount,
         ]);
         $body = $response->json();
+        $this->lastResponseMetadata = [
+            'http_status' => $response->status(),
+            'response_data' => is_array($body) ? $body : [],
+        ];
 
         if (! $response->successful() || ! is_array($body) || ($body['status'] ?? null) === 'error') {
             $message = is_array($body) ? ($body['message'] ?? 'تأیید تراکنش ناموفق بود') : 'پاسخ نامعتبر از درگاه';
             $code = is_array($body) ? ($body['code'] ?? $response->status()) : $response->status();
-            throw new RuntimeException("تأیید پرداخت در آقای پرداخت ناموفق بود (کد {$code}): {$message}", is_numeric($code) ? (int) $code : 0);
+            throw new PaymentGatewayException("تأیید پرداخت در آقای پرداخت ناموفق بود (کد {$code}): {$message}", $response->status(), is_numeric($code) ? (string) $code : null, (string) $message, is_array($body) ? $body : []);
         }
 
         return [
