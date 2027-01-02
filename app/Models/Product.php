@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Product extends Model
 {
     protected $fillable = [
-        'category_id', 'name', 'slug', 'description', 'price', 'stock', 'image', 'is_active',
+        'category_id', 'name', 'slug', 'description', 'price', 'stock', 'image', 'is_active', 'is_launch_featured', 'launch_at',
     ];
 
     protected $appends = ['image_url'];
@@ -20,6 +20,8 @@ class Product extends Model
             'price' => 'integer',
             'stock' => 'integer',
             'is_active' => 'boolean',
+            'is_launch_featured' => 'boolean',
+            'launch_at' => 'datetime',
         ];
     }
 
