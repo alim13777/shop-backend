@@ -17,7 +17,7 @@ Route::get('/categories', [CatalogController::class, 'categories']);
 Route::get('/products', [CatalogController::class, 'products']);
 Route::get('/products/{slug}', [CatalogController::class, 'product']);
 Route::get('/provinces', [AddressController::class, 'provinces']);
-Route::get('/payments/callback', [PaymentController::class, 'callback'])->name('payments.callback');
+Route::match(['get', 'post'], '/payments/callback', [PaymentController::class, 'callback'])->name('payments.callback');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
