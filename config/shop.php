@@ -9,4 +9,10 @@ return [
     'admin' => [
         'phone' => env('ADMIN_PHONE', '09120000001'),
     ],
+
+    'invoice' => [
+        'name' => env('INVOICE_STORE_NAME', 'فروشگاه آوا'),
+        'phone' => env('INVOICE_STORE_PHONE'),
+        'address' => env('INVOICE_STORE_ADDRESS'),
+    ],
 ];
