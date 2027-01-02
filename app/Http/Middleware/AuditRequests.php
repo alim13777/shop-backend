@@ -23,6 +23,9 @@ class AuditRequests
             return $response;
         } catch (Throwable $e) {
             $exception = class_basename($e).': '.$e->getMessage();
+            $status = $e instanceof ValidationException
+                ? $e->status
+                : ($e instanceof HttpExceptionInterface ? $e->getStatusCode() : 500);
             throw $e;
         } finally {
             try {
@@ -56,6 +59,14 @@ class AuditRequests
 
     private function sanitize(mixed $value, ?string $key = null): mixed
     {
+        if ($key && preg_match('/password|secret|token|authorization|otp|code/i', $key)) {
+            return '[REDACTED]';
+        }
+
+        if ($key && preg_match('/phone|mobile/i', $key) && is_string($value)) {
+            return strlen($value) > 6 ? substr($value, 0, 2).'******'.substr($value, -3) : '[REDACTED]';
+        }
+
         if (is_array($value)) {
             $clean = [];
             foreach ($value as $itemKey => $item) {
@@ -63,10 +74,6 @@ class AuditRequests
             }
 
             return $clean;
-        }
-
-        if ($key && preg_match('/password|secret|token|authorization|otp|code/i', $key)) {
-            return '[REDACTED]';
         }
 
         if (is_string($value)) {
