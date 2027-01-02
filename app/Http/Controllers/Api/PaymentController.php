@@ -37,6 +37,7 @@ class PaymentController extends Controller
         } catch (Throwable $e) {
             $paymentLogger->log('payment_request_failed', 'failed', $order, null, [
                 'error_message' => $e->getMessage(),
+                'provider_code' => $e->getCode() ?: null,
                 'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
             ], $request);
             Log::error('Aqayepardakht request failed', [
@@ -62,7 +63,7 @@ class PaymentController extends Controller
 
     public function callback(Request $request, Aqayepardakht $gateway, MelipayamakSms $sms, PaymentLogger $paymentLogger)
     {
-        $trackingCode = (string) ($request->input('tracking_code') ?? $request->query('tracking_code', ''));
+        $trackingCode = (string) ($request->input('transid') ?? $request->query('transid') ?? $request->input('tracking_code') ?? $request->query('tracking_code', ''));
         $trackingNumber = $request->input('tracking_number') ?? $request->query('tracking_number');
 
         $payment = Payment::where('authority', $trackingCode)->first();
@@ -155,7 +156,7 @@ class PaymentController extends Controller
     private function resultRedirect(?Payment $payment)
     {
         $query = array_filter([
-            'status' => $payment?->status === 'paid' ? 'success' : 'failed',
+            'status' => $payment?->status === 'paid' ? 'success' : ($payment?->status === 'pending' ? 'pending' : 'failed'),
             'order' => $payment?->order_id,
             'ref' => $payment?->ref_id,
         ]);
