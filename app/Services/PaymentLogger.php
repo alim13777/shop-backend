@@ -45,8 +45,17 @@ class PaymentLogger
 
     private function safeData(array $data): array
     {
-        foreach (['pin', 'password', 'token', 'authorization', 'card_number', 'card_pan'] as $key) {
-            unset($data[$key]);
+        $sensitive = ['pin', 'password', 'token', 'authorization', 'card_number', 'card_pan'];
+
+        foreach ($data as $key => $value) {
+            if (in_array(strtolower((string) $key), $sensitive, true)) {
+                unset($data[$key]);
+                continue;
+            }
+
+            if (is_array($value)) {
+                $data[$key] = $this->safeData($value);
+            }
         }
 
         return $data;
