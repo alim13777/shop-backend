@@ -154,6 +154,10 @@ class PaymentController extends Controller
             ], $request);
 
             $sms->sendOrderStatus($payment->order);
+        } elseif ($payment->status === 'paid') {
+            $paymentLogger->log('duplicate_payment_callback', 'info', $order, $payment, [
+                'provider_message' => 'این پرداخت قبلاً در درخواست هم‌زمان دیگری تأیید شده بود.',
+            ], $request);
         } else {
             $paymentLogger->log('payment_confirmation_not_applied', 'failed', $order, $payment, [
                 'error_message' => 'وضعیت سفارش یا پرداخت هنگام ثبت نهایی تغییر کرده بود.',
