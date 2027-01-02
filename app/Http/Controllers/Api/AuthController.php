@@ -1,14 +1,14 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api;
+namespace App\Http\Controllers\Api;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\User;
-use App\\Services\\MelipayamakSms;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Cache;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Validation\\ValidationException;
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\MelipayamakSms;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
@@ -16,7 +16,7 @@ class AuthController extends Controller
     {
         $request->merge(['phone' => $this->normalizePhone($request->input('phone'))]);
         $data = $request->validate([
-            'phone' => ['required', 'regex:/^09\\d{9}$/'],
+            'phone' => ['required', 'regex:/^09\d{9}$/'],
             'password' => ['required', 'string'],
         ], ['phone.regex' => 'شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.']);
 
@@ -32,7 +32,7 @@ class AuthController extends Controller
     {
         $request->merge(['phone' => $this->normalizePhone($request->input('phone'))]);
         $data = $request->validate([
-            'phone' => ['required', 'regex:/^09\\d{9}$/'],
+            'phone' => ['required', 'regex:/^09\d{9}$/'],
             'purpose' => ['required', 'in:login,register,reset_password'],
             'name' => ['required_if:purpose,register', 'nullable', 'string', 'max:255'],
             'password' => ['required_if:purpose,register', 'nullable', 'string', 'min:8', 'max:128'],
@@ -62,7 +62,7 @@ class AuthController extends Controller
 
         try {
             $sms->sendOtp($data['phone'], $code);
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             Cache::forget($key);
             Cache::forget($key.':cooldown');
             report($e);
@@ -77,7 +77,7 @@ class AuthController extends Controller
         $request->merge(['code' => $this->normalizeDigits($request->input('code'))]);
         $request->merge(['phone' => $this->normalizePhone($request->input('phone'))]);
         $data = $request->validate([
-            'phone' => ['required', 'regex:/^09\\d{9}$/'],
+            'phone' => ['required', 'regex:/^09\d{9}$/'],
             'code' => ['required', 'digits:6'],
             'purpose' => ['required', 'in:login,register,reset_password'],
             'password' => ['required_if:purpose,reset_password', 'nullable', 'string', 'min:8', 'max:128'],
@@ -152,9 +152,9 @@ class AuthController extends Controller
             '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9',
             '٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9',
         ]);
-        $phone = preg_replace('/[\\s\\-()]+/u', '', $phone);
-        $phone = preg_replace('/^(\\+98|0098|98)(?=9\\d{9}$)/', '0', $phone);
-        if (preg_match('/^9\\d{9}$/', $phone)) $phone = '0'.$phone;
+        $phone = preg_replace('/[\s\-()]+/u', '', $phone);
+        $phone = preg_replace('/^(\+98|0098|98)(?=9\d{9}$)/', '0', $phone);
+        if (preg_match('/^9\d{9}$/', $phone)) $phone = '0'.$phone;
         return $phone;
     }
 
