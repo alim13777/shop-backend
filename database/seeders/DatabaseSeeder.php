@@ -25,7 +25,7 @@ class DatabaseSeeder extends Seeder
         $admin->is_admin = true;
         $admin->save();
 
-        // مشتری نمونه با رمز ساده فقط برای توسعه است.
+        // مشتری نمونه فقط برای توسعه است؛ ورود آن هم با OTP انجام می‌شود.
         if (! $production) {
             User::firstOrCreate(
                 ['phone' => '09120000002'],
