@@ -71,7 +71,7 @@ class PaymentController extends Controller
         $paymentLogger->log('payment_request_created', 'success', $order, $payment, [
             'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
             ...$gateway->lastResponseMetadata(),
-            'response_data' => array_merge($gateway->lastResponseMetadata()['response_data'] ?? [], ['tracking_code' => $trackingCode]),
+            'response_data' => array_merge($gateway->lastResponseMetadata()['response_data'] ?? [], ['transid' => $trackingCode]),
         ], $request);
 
         return ['url' => $gateway->startUrl($trackingCode)];
