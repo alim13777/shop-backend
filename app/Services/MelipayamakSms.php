@@ -51,7 +51,7 @@ class MelipayamakSms
             throw new RuntimeException('Melipayamak credentials are not configured.');
         }
 
-        // REST API رسمی ملی پیامک؛ متغیرهای الگو به ترتیب و با کاما ارسال می‌شوند.
+        // REST API رسمی ملی پیامک؛ متن کامل به‌عنوان تنها متغیر پترن ارسال می‌شود.
         $response = Http::asForm()->timeout(20)->post(
             'https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber',
             [
