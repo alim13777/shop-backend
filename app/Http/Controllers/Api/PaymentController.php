@@ -107,7 +107,10 @@ class PaymentController extends Controller
         } catch (Throwable $e) {
             $paymentLogger->log('payment_verification_failed', 'failed', $order, $payment, [
                 'error_message' => $e->getMessage(),
-                'provider_code' => $e->getCode() ?: null,
+                'provider_code' => $e instanceof PaymentGatewayException ? $e->providerCode : ($e->getCode() ?: null),
+                'provider_message' => $e instanceof PaymentGatewayException ? $e->providerMessage : null,
+                'http_status' => $e instanceof PaymentGatewayException ? $e->httpStatus : null,
+                'response_data' => $e instanceof PaymentGatewayException ? $e->responseData : [],
                 'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
             ], $request);
             Log::error('Aqayepardakht verify failed', [
