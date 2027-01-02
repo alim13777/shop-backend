@@ -11,7 +11,7 @@ return new class extends Migration
         Schema::create('payments', function (Blueprint $table) {
             $table->id();
             $table->foreignId('order_id')->constrained()->cascadeOnDelete();
-            $table->string('gateway')->default('zarinpal');
+            $table->string('gateway')->default('aqayepardakht');
             $table->unsignedBigInteger('amount'); // تومان
             $table->string('authority')->unique();
             $table->string('status')->default('pending'); // pending | paid | failed
