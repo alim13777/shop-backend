@@ -56,11 +56,11 @@ class MelipayamakSms
         $api = new MelipayamakApi($username, $password);
         $sms = $api->sms();
         // مقادیر متغیرهای پترن به ترتیب تعریف‌شده در پنل ارسال می‌شوند.
-        $response = $sms->sendByBaseNumber($variables, $phone, $bodyId);
+        $response = $sms->sendByBaseNumber(implode(',', $variables), $phone, $bodyId);
         $decoded = json_decode((string) $response, true);
-        $value = is_array($decoded) ? ($decoded['Value'] ?? $decoded['value'] ?? null) : null;
+        $value = is_array($decoded) ? ($decoded['Value'] ?? $decoded['value'] ?? null) : trim((string) $response);
 
-        if ((is_numeric($value) && (int) $value < 0) || $response === false || $response === null) {
+        if ((is_numeric($value) && (int) $value < 0) || $response === false || $response === null || $response === '') {
             throw new RuntimeException('Melipayamak rejected the SMS request: '.(string) $response);
         }
     }
