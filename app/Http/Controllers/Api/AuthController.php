@@ -56,6 +56,7 @@ class AuthController extends Controller
 
     public function verifyOtp(Request $request)
     {
+        $request->merge(['code' => $this->normalizeDigits($request->input('code'))]);
         $request->merge(['phone' => $this->normalizePhone($request->input('phone'))]);
         $data = $request->validate([
             'phone' => ['required', 'regex:/^09\d{9}$/'],
@@ -114,7 +115,7 @@ class AuthController extends Controller
         return response()->noContent();
     }
 
-    private function normalizePhone(?string $phone): ?string
+    private function normalizePhone(mixed $phone): ?string
     {
         if (! is_string($phone)) return null;
         $phone = strtr($phone, [
@@ -125,5 +126,9 @@ class AuthController extends Controller
         $phone = preg_replace('/^(\+98|0098|98)(?=9\d{9}$)/', '0', $phone);
         if (preg_match('/^9\d{9}$/', $phone)) $phone = '0'.$phone;
         return $phone;
+    }
+    private function normalizeDigits(mixed $value): mixed
+    {
+        return is_string($value) ? strtr($value, ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9']) : $value;
     }
 }
