@@ -17,7 +17,10 @@ return [
     'melipayamak' => [
         'username' => env('MELIPAYAMAK_USERNAME'),
         'password' => env('MELIPAYAMAK_PASSWORD'),
-        'number' => env('MELIPAYAMAK_NUMBER'),
+        // Required only for ordinary free-form SMS.
+        'from' => env('MELIPAYAMAK_FROM'),
+        // Pattern/Body ID approved in the Melipayamak panel; required for OTP.
+        'otp_body_id' => env('MELIPAYAMAK_OTP_BODY_ID'),
         'base_url' => env('MELIPAYAMAK_BASE_URL', 'https://rest.payamak-panel.com'),
         'timeout' => (int) env('MELIPAYAMAK_TIMEOUT', 20),
     ],
