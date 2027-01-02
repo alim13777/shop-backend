@@ -4,8 +4,9 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
-use App\Services\MelipayamakSms;
+use App\Models\OrderStatusSms;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class OrderController extends Controller
@@ -15,23 +16,27 @@ class OrderController extends Controller
         return Order::with(['items', 'user:id,name,phone'])->latest('id')->get();
     }
 
-    public function update(Request $request, Order $order, MelipayamakSms $sms)
+    public function update(Request $request, Order $order)
     {
         $data = $request->validate(['status' => ['required', Rule::in(Order::STATUSES)]]);
         abort_if($order->status === 'cancelled' && $data['status'] !== 'cancelled', 422, 'سفارش لغوشده قابل بازگردانی نیست.');
 
-        $previousStatus = $order->status;
-        if ($data['status'] === 'cancelled') {
-            $order->cancel();
-        } else {
-            $order->update($data);
-        }
+        DB::transaction(function () use ($order, $data) {
+            $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $previousStatus = $lockedOrder->status;
 
-        $order->refresh();
-        if ($previousStatus !== $order->status) {
-            $sms->sendOrderStatus($order);
-        }
+            if ($data['status'] === 'cancelled') {
+                $lockedOrder->cancel();
+            } else {
+                $lockedOrder->update($data);
+            }
 
-        return $order->load(['items', 'user:id,name,phone']);
+            $lockedOrder->refresh();
+            if ($previousStatus !== $lockedOrder->status) {
+                OrderStatusSms::enqueue($lockedOrder);
+            }
+        });
+
+        return $order->refresh()->load(['items', 'user:id,name,phone']);
     }
 }
