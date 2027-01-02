@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Services\Aqayepardakht;
 use App\Services\MelipayamakSms;
+use App\Services\PaymentLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -14,10 +15,15 @@ use Throwable;
 
 class PaymentController extends Controller
 {
-    public function start(Request $request, Order $order, Aqayepardakht $gateway)
+    public function start(Request $request, Order $order, Aqayepardakht $gateway, PaymentLogger $paymentLogger)
     {
         abort_unless($order->user_id === $request->user()->id, 404);
         abort_unless($order->status === 'pending_payment', 422, 'این سفارش قابل پرداخت نیست.');
+
+        $startedAt = microtime(true);
+        $paymentLogger->log('payment_request_started', 'pending', $order, null, [
+            'request_data' => ['amount' => (int) $order->total, 'callback' => route('payments.callback')],
+        ], $request);
 
         try {
             $trackingCode = $gateway->request(
@@ -29,6 +35,10 @@ class PaymentController extends Controller
                 (string) $order->id,
             );
         } catch (Throwable $e) {
+            $paymentLogger->log('payment_request_failed', 'failed', $order, null, [
+                'error_message' => $e->getMessage(),
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+            ], $request);
             Log::error('Aqayepardakht request failed', [
                 'order' => $order->id,
                 'error' => $e->getMessage(),
@@ -36,59 +46,114 @@ class PaymentController extends Controller
             abort(502, 'اتصال به درگاه پرداخت برقرار نشد. کمی بعد دوباره تلاش کنید.');
         }
 
-        $order->payments()->create([
+        $payment = $order->payments()->create([
             'gateway' => 'aqayepardakht',
             'amount' => $order->total,
             'authority' => $trackingCode,
         ]);
 
+        $paymentLogger->log('payment_request_created', 'success', $order, $payment, [
+            'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+            'response_data' => ['tracking_code' => $trackingCode],
+        ], $request);
+
         return ['url' => $gateway->startUrl($trackingCode)];
     }
 
-    public function callback(Request $request, Aqayepardakht $gateway, MelipayamakSms $sms)
+    public function callback(Request $request, Aqayepardakht $gateway, MelipayamakSms $sms, PaymentLogger $paymentLogger)
     {
-        // درگاه ممکن است پارامترها را در query یا body ارسال کند.
         $trackingCode = (string) ($request->input('tracking_code') ?? $request->query('tracking_code', ''));
         $trackingNumber = $request->input('tracking_number') ?? $request->query('tracking_number');
 
-        $payment = DB::transaction(function () use ($trackingCode, $trackingNumber, $gateway) {
-            $payment = Payment::where('authority', $trackingCode)->lockForUpdate()->first();
-            if (! $payment || $payment->status !== 'pending') {
-                return $payment;
-            }
+        $payment = Payment::where('authority', $trackingCode)->first();
+        if (! $payment) {
+            $paymentLogger->log('callback_payment_not_found', 'failed', null, null, [
+                'error_message' => 'Callback did not match a known payment.',
+                'request_data' => ['tracking_code' => $trackingCode],
+            ], $request);
 
-            $order = Order::whereKey($payment->order_id)->lockForUpdate()->first();
+            return redirect()->away(config('shop.frontend_url').'/payment/result?status=failed');
+        }
+
+        $order = Order::find($payment->order_id);
+        $paymentLogger->log('payment_callback_received', 'info', $order, $payment, [
+            'request_data' => ['tracking_code' => $trackingCode, 'tracking_number' => $trackingNumber],
+        ], $request);
+
+        if ($payment->status !== 'pending') {
+            $paymentLogger->log('duplicate_payment_callback', 'info', $order, $payment, [], $request);
+            return $this->resultRedirect($payment);
+        }
+
+        $startedAt = microtime(true);
+        $result = null;
+        try {
             if (! $order || $order->status !== 'pending_payment') {
-                $payment->update(['status' => 'failed']);
-                return $payment;
+                throw new \RuntimeException('سفارش در وضعیت قابل پرداخت نیست.');
             }
 
-            try {
-                // مبلغ همواره از رکورد پرداخت خوانده می‌شود؛ callback قابل اعتماد نیست.
-                $result = $gateway->verify((int) $payment->amount, $trackingCode, $trackingNumber ? (string) $trackingNumber : null);
-            } catch (Throwable $e) {
-                Log::error('Aqayepardakht verify failed', [
-                    'payment' => $payment->id,
-                    'error' => $e->getMessage(),
-                ]);
-                // در خطای ارتباطی، pending باقی می‌ماند تا امکان استعلام مجدد وجود داشته باشد.
-                return $payment;
+            // Amount comes from our database; callback parameters are never trusted for amount.
+            $result = $gateway->verify(
+                (int) $payment->amount,
+                $trackingCode,
+                $trackingNumber ? (string) $trackingNumber : null
+            );
+        } catch (Throwable $e) {
+            $paymentLogger->log('payment_verification_failed', 'failed', $order, $payment, [
+                'error_message' => $e->getMessage(),
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+            ], $request);
+            Log::error('Aqayepardakht verify failed', [
+                'payment' => $payment->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            // Keep pending on gateway/network errors so the payment can be reconciled safely.
+            return $this->resultRedirect($payment);
+        }
+
+        $updated = DB::transaction(function () use ($payment, $order, $result) {
+            $lockedPayment = Payment::whereKey($payment->id)->lockForUpdate()->first();
+            if (! $lockedPayment || $lockedPayment->status !== 'pending') {
+                return false;
             }
 
-            $payment->update(['status' => 'paid', ...$result]);
-            $order->update([
+            $lockedOrder = Order::whereKey($lockedPayment->order_id)->lockForUpdate()->first();
+            if (! $lockedOrder || $lockedOrder->status !== 'pending_payment') {
+                $lockedPayment->update(['status' => 'failed']);
+                return false;
+            }
+
+            $lockedPayment->update(['status' => 'paid', ...$result]);
+            $lockedOrder->update([
                 'status' => 'paid',
                 'paid_at' => now(),
                 'ref_id' => $result['ref_id'],
             ]);
 
-            return $payment;
+            return true;
         });
 
-        if ($payment?->status === 'paid' && $payment->wasChanged('status')) {
+        $payment->refresh();
+        if ($updated) {
+            $paymentLogger->log('payment_verified', 'success', $order, $payment, [
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+                'provider_message' => 'پرداخت با موفقیت تأیید شد.',
+                'response_data' => ['ref_id' => $result['ref_id']],
+            ], $request);
+
             $sms->sendOrderStatus($payment->order);
+        } else {
+            $paymentLogger->log('payment_confirmation_not_applied', 'failed', $order, $payment, [
+                'error_message' => 'وضعیت سفارش یا پرداخت هنگام ثبت نهایی تغییر کرده بود.',
+            ], $request);
         }
 
+        return $this->resultRedirect($payment);
+    }
+
+    private function resultRedirect(?Payment $payment)
+    {
         $query = array_filter([
             'status' => $payment?->status === 'paid' ? 'success' : 'failed',
             'order' => $payment?->order_id,
