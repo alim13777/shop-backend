@@ -9,10 +9,6 @@ return [
     'allowed_origins' => [
         'http://127.0.0.1:3000',
         'http://localhost:3000',
-        'http://127.0.0.1:3001',
-        'http://localhost:3001',
-        'https://ancient-truth-3661.alim13777.workers.dev',
-        'http://localhost:5173',
     ],
 
     'allowed_origins_patterns' => [],
