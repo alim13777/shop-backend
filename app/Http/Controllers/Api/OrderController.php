@@ -32,10 +32,16 @@ class OrderController extends Controller
         abort_unless($order->user_id === $request->user()->id, 404);
         abort_unless($order->status === 'pending_payment', 422, 'فقط سفارش پرداخت‌نشده قابل لغو است.');
 
-        $order->cancel();
-        $sms->sendOrderStatus($order);
+        DB::transaction(function () use ($order) {
+            $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedOrder->status === 'pending_payment', 422, 'فقط سفارش پرداخت‌نشده قابل لغو است.');
 
-        return $order->load('items');
+            $lockedOrder->cancel();
+            $lockedOrder->refresh();
+            OrderStatusSms::enqueue($lockedOrder);
+        });
+
+        return $order->refresh()->load('items');
     }
 
     /**
