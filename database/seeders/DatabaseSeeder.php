@@ -40,7 +40,7 @@ class DatabaseSeeder extends Seeder
         if (! $production) {
             User::firstOrCreate(
                 ['phone' => '09120000002'],
-                ['name' => 'مشتری نمونه', 'password' => 'password']
+                ['name' => 'مشتری نمونه']
             );
         }
 
