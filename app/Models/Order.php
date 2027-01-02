@@ -33,6 +33,11 @@ class Order extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function paymentLogs(): HasMany
+    {
+        return $this->hasMany(PaymentLog::class);
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
