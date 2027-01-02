@@ -45,6 +45,15 @@ class MelipayamakSms
 
     public function sendOrderStatus(Order $order): void
     {
+        $this->sendOrderStatusNotification($order->phone, $order->id, $order->status, $order);
+    }
+
+    /**
+     * Sends a status snapshot from the outbox. The status is stored when the
+     * order changes, so later transitions cannot rewrite an older notification.
+     */
+    public function sendOrderStatusNotification(string $phone, int $orderNumber, string $statusCode, ?Order $order = null): void
+    {
         $labels = [
             'pending_payment' => 'در انتظار پرداخت',
             'paid' => 'پرداخت‌شده',
@@ -54,17 +63,9 @@ class MelipayamakSms
             'cancelled' => 'لغوشده',
         ];
 
-        try {
-            $status = $labels[$order->status] ?? $order->status;
-            $text = "سفارش شما شماره {$order->id} اکنون در وضعیت «{$status}» قرار دارد.";
-            $this->sendMessage($order->phone, $text, $order);
-        } catch (Throwable $e) {
-            // Do not log message text, credentials, or provider response bodies.
-            Log::warning('Melipayamak order SMS failed.', [
-                'order_id' => $order->id,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        $status = $labels[$statusCode] ?? $statusCode;
+        $text = "سفارش شما شماره {$orderNumber} اکنون در وضعیت «{$status}» قرار دارد.";
+        $this->sendMessage($phone, $text, $order);
     }
 
     /**
