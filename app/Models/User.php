@@ -1,18 +1,17 @@
 <?php
 
-namespace App\Models;
+namespace App\\Models;
 
-use Database\Factories\UserFactory;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Foundation\Auth\User as Authenticatable;
-use Illuminate\Notifications\Notifiable;
-use Laravel\Sanctum\HasApiTokens;
+use Database\\Factories\\UserFactory;
+use Illuminate\\Database\\Eloquent\\Attributes\\Fillable;
+use Illuminate\\Database\\Eloquent\\Attributes\\Hidden;
+use Illuminate\\Database\\Eloquent\\Factories\\HasFactory;
+use Illuminate\\Database\\Eloquent\\Relations\\HasMany;
+use Illuminate\\Foundation\\Auth\\User as Authenticatable;
+use Illuminate\\Notifications\\Notifiable;
+use Laravel\\Sanctum\\HasApiTokens;
 
-// is_admin عمداً قابل پر شدن گروهی نیست تا کاربر نتواند خودش را مدیر کند.
-#[Fillable(['name', 'phone', 'password'])]
+#[Fillable(['name', 'phone'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -21,24 +20,10 @@ class User extends Authenticatable
 
     protected function casts(): array
     {
-        return [
-            'password' => 'hashed',
-            'is_admin' => 'boolean',
-        ];
+        return ['is_admin' => 'boolean'];
     }
 
-    public function cartItems(): HasMany
-    {
-        return $this->hasMany(CartItem::class);
-    }
-
-    public function addresses(): HasMany
-    {
-        return $this->hasMany(Address::class);
-    }
-
-    public function orders(): HasMany
-    {
-        return $this->hasMany(Order::class);
-    }
+    public function cartItems(): HasMany { return $this->hasMany(CartItem::class); }
+    public function addresses(): HasMany { return $this->hasMany(Address::class); }
+    public function orders(): HasMany { return $this->hasMany(Order::class); }
 }
