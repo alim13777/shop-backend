@@ -9,6 +9,7 @@ return [
     'allowed_origins' => [
         'http://127.0.0.1:3000',
         'http://localhost:3000',
+        'https://gallerya-ava.com',
     ],
 
     'allowed_origins_patterns' => [],
