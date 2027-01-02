@@ -16,6 +16,7 @@ Route::post('/otp/verify', [AuthController::class, 'verifyOtp'])->middleware('th
 
 Route::get('/categories', [CatalogController::class, 'categories']);
 Route::get('/products', [CatalogController::class, 'products']);
+Route::get('/launch-product', [CatalogController::class, 'launchProduct']);
 Route::get('/products/{slug}', [CatalogController::class, 'product']);
 Route::get('/provinces', [AddressController::class, 'provinces']);
 Route::match(['get', 'post'], '/payments/callback', [PaymentController::class, 'callback'])->name('payments.callback');
