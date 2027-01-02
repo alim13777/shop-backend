@@ -11,8 +11,8 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['name', 'phone', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Fillable(['name', 'phone'])]
+#[Hidden(['remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -20,7 +20,7 @@ class User extends Authenticatable
 
     protected function casts(): array
     {
-        return ['password' => 'hashed', 'is_admin' => 'boolean'];
+        return ['is_admin' => 'boolean'];
     }
 
     public function cartItems(): HasMany { return $this->hasMany(CartItem::class); }
