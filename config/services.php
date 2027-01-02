@@ -17,6 +17,8 @@ return [
     'melipayamak' => [
         'username' => env('MELIPAYAMAK_USERNAME'),
         'password' => env('MELIPAYAMAK_PASSWORD'),
-        'from' => env('MELIPAYAMAK_FROM'),
+        'number' => env('MELIPAYAMAK_NUMBER'),
+        'base_url' => env('MELIPAYAMAK_BASE_URL', 'https://rest.payamak-panel.com'),
+        'timeout' => (int) env('MELIPAYAMAK_TIMEOUT', 20),
     ],
 ];
