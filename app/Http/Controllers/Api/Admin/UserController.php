@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api\\Admin;
+namespace App\Http\Controllers\Api\Admin;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\User;
-use Illuminate\\Http\\Request;
-use Illuminate\\Validation\\Rule;
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
@@ -53,14 +53,14 @@ class UserController extends Controller
                 '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9',
                 '٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9',
             ]);
-            $phone = preg_replace('/[\\s\\-()]/', '', $phone);
-            $phone = preg_replace('/^(\\+98|0098|98)(?=9\\d{9}$)/', '0', $phone);
+            $phone = preg_replace('/[\s\-()]/', '', $phone);
+            $phone = preg_replace('/^(\+98|0098|98)(?=9\d{9}$)/', '0', $phone);
             $request->merge(['phone' => $phone]);
         }
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'regex:/^09\\d{9}$/', Rule::unique('users', 'phone')->ignore($user?->id)],
+            'phone' => ['required', 'string', 'regex:/^09\d{9}$/', Rule::unique('users', 'phone')->ignore($user?->id)],
             'is_admin' => ['nullable', 'boolean'],
         ], ['phone.regex' => 'شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.', 'phone.unique' => 'این شماره موبایل قبلاً ثبت شده است.']);
         $data['is_admin'] = $request->boolean('is_admin');
