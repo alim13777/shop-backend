@@ -17,7 +17,6 @@ return [
     'melipayamak' => [
         'username' => env('MELIPAYAMAK_USERNAME'),
         'password' => env('MELIPAYAMAK_PASSWORD'),
-        'otp_body_id' => env('MELIPAYAMAK_OTP_BODY_ID'),
-        'order_body_id' => env('MELIPAYAMAK_ORDER_BODY_ID'),
+        'from' => env('MELIPAYAMAK_FROM'),
     ],
 ];
