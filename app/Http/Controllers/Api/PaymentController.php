@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\PaymentGatewayException;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Payment;
@@ -37,7 +38,10 @@ class PaymentController extends Controller
         } catch (Throwable $e) {
             $paymentLogger->log('payment_request_failed', 'failed', $order, null, [
                 'error_message' => $e->getMessage(),
-                'provider_code' => $e->getCode() ?: null,
+                'provider_code' => $e instanceof PaymentGatewayException ? $e->providerCode : ($e->getCode() ?: null),
+                'provider_message' => $e instanceof PaymentGatewayException ? $e->providerMessage : null,
+                'http_status' => $e instanceof PaymentGatewayException ? $e->httpStatus : null,
+                'response_data' => $e instanceof PaymentGatewayException ? $e->responseData : [],
                 'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
             ], $request);
             Log::error('Aqayepardakht request failed', [
@@ -55,7 +59,8 @@ class PaymentController extends Controller
 
         $paymentLogger->log('payment_request_created', 'success', $order, $payment, [
             'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
-            'response_data' => ['tracking_code' => $trackingCode],
+            ...$gateway->lastResponseMetadata(),
+            'response_data' => array_merge($gateway->lastResponseMetadata()['response_data'] ?? [], ['tracking_code' => $trackingCode]),
         ], $request);
 
         return ['url' => $gateway->startUrl($trackingCode)];
@@ -141,7 +146,8 @@ class PaymentController extends Controller
             $paymentLogger->log('payment_verified', 'success', $order, $payment, [
                 'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
                 'provider_message' => 'پرداخت با موفقیت تأیید شد.',
-                'response_data' => ['ref_id' => $result['ref_id']],
+                ...$gateway->lastResponseMetadata(),
+                'response_data' => array_merge($gateway->lastResponseMetadata()['response_data'] ?? [], ['ref_id' => $result['ref_id']]),
             ], $request);
 
             $sms->sendOrderStatus($payment->order);
