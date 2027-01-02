@@ -4,7 +4,7 @@ namespace App\\Services;
 
 use App\\Models\\Order;
 use Illuminate\\Support\\Facades\\Log;
-use Melipayamak\\MelipayamakApi;
+use Illuminate\\Support\\Facades\\Http;
 use RuntimeException;
 use Throwable;
 
@@ -53,15 +53,24 @@ class MelipayamakSms
             throw new RuntimeException('Melipayamak credentials are not configured.');
         }
 
-        $api = new MelipayamakApi($username, $password);
-        $sms = $api->sms();
-        // مقادیر متغیرهای پترن به ترتیب تعریف‌شده در پنل ارسال می‌شوند.
-        $response = $sms->sendByBaseNumber(implode(',', $variables), $phone, $bodyId);
-        $decoded = json_decode((string) $response, true);
-        $value = is_array($decoded) ? ($decoded['Value'] ?? $decoded['value'] ?? null) : trim((string) $response);
+        // REST API رسمی ملی پیامک؛ متغیرهای الگو به ترتیب و با کاما ارسال می‌شوند.
+        $response = Http::asForm()->timeout(20)->post(
+            'https://rest.payamak-panel.com/api/SendSMS/BaseServiceNumber',
+            [
+                'username' => $username,
+                'password' => $password,
+                'text' => implode(',', $variables),
+                'to' => $phone,
+                'bodyId' => $bodyId,
+            ]
+        )->throw();
 
-        if ((is_numeric($value) && (int) $value < 0) || $response === false || $response === null || $response === '') {
-            throw new RuntimeException('Melipayamak rejected the SMS request: '.(string) $response);
+        $raw = trim($response->body());
+        $decoded = $response->json();
+        $value = is_array($decoded) ? ($decoded['Value'] ?? $decoded['value'] ?? null) : $raw;
+
+        if ($raw === '' || (is_numeric($value) && (int) $value < 0)) {
+            throw new RuntimeException('Melipayamak rejected the SMS request: '.$raw);
         }
     }
 }
