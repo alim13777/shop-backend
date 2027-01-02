@@ -6,13 +6,11 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
     /**
-     * داده‌ی نمونه. در توسعه حساب‌های آزمایشی با رمز password ساخته می‌شوند؛
-     * در production فقط مدیر ساخته می‌شود و رمزش از ADMIN_PASSWORD می‌آید.
+     * داده‌های نمونه‌ی فروشگاه و حساب مدیر؛ ورود همه‌ی حساب‌ها با OTP انجام می‌شود.
      */
     public function run(): void
     {
@@ -20,19 +18,10 @@ class DatabaseSeeder extends Seeder
 
         $production = app()->isProduction();
         $adminPhone = config('shop.admin.phone');
-        $adminPassword = config('shop.admin.password');
 
-        // روی سرور واقعی رمز پیش‌فرض ساخته نمی‌شود؛ رمز مدیر باید از ADMIN_PASSWORD بیاید.
-        if ($production && (! is_string($adminPassword) || mb_strlen($adminPassword) < 12)) {
-            throw new RuntimeException('در production باید ADMIN_PASSWORD (دست‌کم ۱۲ نویسه) تنظیم شده باشد.');
-        }
-
+        // مدیر هم مانند سایر کاربران با کد یک‌بارمصرف وارد می‌شود.
         $admin = User::firstOrNew(['phone' => $adminPhone]);
         $admin->name ??= 'مدیر فروشگاه';
-        // در production رمز مدیرِ موجود دست نمی‌خورد تا seed دوباره، رمز عوض‌شده را برنگرداند.
-        if (! $admin->exists || ! $production) {
-            $admin->password = $adminPassword ?: 'password';
-        }
         $admin->is_admin = true;
         $admin->save();
 
