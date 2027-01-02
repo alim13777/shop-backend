@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Order;
+use App\Models\SmsLog;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -19,35 +20,27 @@ class MelipayamakSms
         $config = config('services.melipayamak', []);
         $bodyId = $config['otp_body_id'] ?? null;
 
-        if (! $bodyId) {
-            throw new RuntimeException('Melipayamak OTP pattern is not configured.');
-        }
-
         $this->post('SendSMS/BaseServiceNumber', [
             'text' => $code,
             'to' => $phone,
             'bodyId' => $bodyId,
-        ]);
+        ], 'otp', $phone, null, $bodyId, strlen($code));
     }
 
     /**
      * Sends a free-form SMS from the account's own sender line.
      */
-    public function sendMessage(string $phone, string $text): void
+    public function sendMessage(string $phone, string $text, ?Order $order = null): void
     {
         $config = config('services.melipayamak', []);
         $from = $config['from'] ?? null;
-
-        if (! $from) {
-            throw new RuntimeException('Melipayamak sender number is not configured.');
-        }
 
         $this->post('SendSMS/SendSMS', [
             'to' => $phone,
             'from' => $from,
             'text' => $text,
             'isflash' => false,
-        ]);
+        ], $order ? 'order_status' : 'general', $phone, $from, null, mb_strlen($text), $order);
     }
 
     public function sendOrderStatus(Order $order): void
@@ -64,7 +57,7 @@ class MelipayamakSms
         try {
             $status = $labels[$order->status] ?? $order->status;
             $text = "سفارش شما شماره {$order->id} اکنون در وضعیت «{$status}» قرار دارد.";
-            $this->sendMessage($order->phone, $text);
+            $this->sendMessage($order->phone, $text, $order);
         } catch (Throwable $e) {
             // Do not log message text, credentials, or provider response bodies.
             Log::warning('Melipayamak order SMS failed.', [
@@ -81,83 +74,108 @@ class MelipayamakSms
     private function post(string $method, array $payload): void
     {
         $config = config('services.melipayamak', []);
-        $username = $config['username'] ?? null;
-        $password = $config['password'] ?? null;
-        $timeout = (int) ($config['timeout'] ?? 20);
-        $baseUrl = rtrim($config['base_url'] ?? 'https://rest.payamak-panel.com', '/');
+        $startedAt = microtime(true);
+        $log = SmsLog::create([
+            'user_id' => auth()->id(),
+            'order_id' => $order?->id,
+            'provider' => 'melipayamak',
+            'type' => $type,
+            'endpoint' => $method,
+            'recipient' => $phone,
+            'sender' => $sender,
+            'body_id' => $bodyId ? (string) $bodyId : null,
+            'status' => 'pending',
+            'message_length' => $messageLength,
+            'metadata' => ['timeout' => (int) ($config['timeout'] ?? 20)],
+        ]);
 
-        if (! $username || ! $password) {
-            throw new RuntimeException('Melipayamak credentials are not configured.');
-        }
+        $httpStatus = null;
+        $providerCode = null;
 
         try {
-            $response = Http::asForm()
-                ->acceptJson()
-                ->timeout($timeout)
-                ->post($baseUrl.'/api/'.$method, array_merge([
-                    'username' => $username,
-                    'password' => $password,
-                ], $payload));
+            $username = $config['username'] ?? null;
+            $password = $config['password'] ?? null;
+            $timeout = (int) ($config['timeout'] ?? 20);
+            $baseUrl = rtrim($config['base_url'] ?? 'https://rest.payamak-panel.com', '/');
+
+            if (! $username || ! $password) {
+                throw new RuntimeException('Melipayamak credentials are not configured.');
+            }
+            if ($type === 'otp' && ! $bodyId) {
+                throw new RuntimeException('Melipayamak OTP pattern is not configured.');
+            }
+            if ($type !== 'otp' && ! $sender) {
+                throw new RuntimeException('Melipayamak sender number is not configured.');
+            }
+
+            try {
+                $response = Http::asForm()
+                    ->acceptJson()
+                    ->timeout($timeout)
+                    ->post($baseUrl.'/api/'.$method, array_merge([
+                        'username' => $username,
+                        'password' => $password,
+                    ], $payload));
+            } catch (Throwable $e) {
+                throw new RuntimeException('Melipayamak connection failed ('.class_basename($e).').', 0, $e);
+            }
+
+            $httpStatus = $response->status();
+            if (! $response->successful()) {
+                throw new RuntimeException('Melipayamak HTTP error: '.$httpStatus.'.');
+            }
+
+            $decoded = $response->json();
+            $providerResult = null;
+            if (is_array($decoded)) {
+                $providerResult = $decoded['Value']
+                    ?? $decoded['value']
+                    ?? $decoded['RetStatus']
+                    ?? $decoded['retStatus']
+                    ?? null;
+            } elseif (is_scalar($decoded)) {
+                $providerResult = $decoded;
+            }
+            if ($providerResult === null) {
+                $providerResult = trim($response->body());
+            }
+
+            $result = is_scalar($providerResult) ? trim((string) $providerResult) : '';
+            if ($result === '') {
+                throw new RuntimeException('Melipayamak returned an empty or unrecognized response.');
+            }
+
+            $providerCode = $result;
+            $errors = str_contains($method, 'BaseServiceNumber')
+                ? $this->patternErrors()
+                : $this->sendErrors();
+
+            if (isset($errors[$result])) {
+                throw new RuntimeException('Melipayamak error '.$result.': '.$errors[$result]);
+            }
+            if (! ctype_digit($result) || (int) $result <= 0) {
+                throw new RuntimeException('Melipayamak returned an unrecognized result: '.$result);
+            }
+
+            $log->update([
+                'status' => 'sent',
+                'provider_code' => $providerCode,
+                'provider_message' => 'Accepted by provider',
+                'http_status' => $httpStatus,
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+                'sent_at' => now(),
+            ]);
         } catch (Throwable $e) {
-            throw new RuntimeException(
-                'Melipayamak connection failed ('.class_basename($e).').',
-                0,
-                $e
-            );
-        }
-
-        if (! $response->successful()) {
-            throw new RuntimeException(
-                'Melipayamak HTTP error: '.$response->status().'.'
-            );
-        }
-
-        $decoded = $response->json();
-        $providerResult = null;
-
-        if (is_array($decoded)) {
-            // REST responses commonly wrap the result in Value.
-            $providerResult = $decoded['Value']
-                ?? $decoded['value']
-                ?? $decoded['RetStatus']
-                ?? $decoded['retStatus']
-                ?? null;
-        } elseif (is_scalar($decoded)) {
-            $providerResult = $decoded;
-        }
-
-        // Some endpoints/versions return the result as a plain numeric body.
-        if ($providerResult === null) {
-            $providerResult = trim($response->body());
-        }
-
-        $result = is_scalar($providerResult)
-            ? trim((string) $providerResult)
-            : '';
-
-        if ($result === '') {
-            throw new RuntimeException(
-                'Melipayamak returned an empty or unrecognized response.'
-            );
-        }
-
-        $isPattern = str_contains($method, 'BaseServiceNumber');
-        $errors = $isPattern
-            ? $this->patternErrors()
-            : $this->sendErrors();
-
-        if (isset($errors[$result])) {
-            throw new RuntimeException(
-                'Melipayamak error '.$result.': '.$errors[$result]
-            );
-        }
-
-        // The provider documents "1" as success and also returns a numeric
-        // RecId for successful sends.
-        if (! ctype_digit($result) || (int) $result <= 0) {
-            throw new RuntimeException(
-                'Melipayamak returned an unrecognized result: '.$result
-            );
+            $log->update([
+                'status' => 'failed',
+                'provider_code' => $providerCode,
+                'provider_message' => $providerCode !== null ? 'Provider response: '.$providerCode : null,
+                'error_message' => mb_substr($e->getMessage(), 0, 4000),
+                'http_status' => $httpStatus,
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+                'metadata' => array_merge($log->metadata ?? [], ['exception' => class_basename($e)]),
+            ]);
+            throw $e;
         }
     }
 
