@@ -24,6 +24,8 @@ return [
     ],
     'aqayepardakht' => [
         'pin' => env('AQAYEPARDAKHT_PIN'),
+        'sandbox' => (bool) env('AQAYEPARDAKHT_SANDBOX', false),
+        'callback_url' => env('AQAYEPARDAKHT_CALLBACK_URL'),
         'timeout' => (int) env('AQAYEPARDAKHT_TIMEOUT', 20),
     ],
 ];
