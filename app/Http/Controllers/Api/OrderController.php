@@ -39,6 +39,55 @@ class OrderController extends Controller
     }
 
     /**
+     * اطلاعات فاکتور فقط برای سفارش پرداخت‌شده و مالک همان سفارش.
+     */
+    public function invoice(Request $request, Order $order)
+    {
+        abort_unless($order->user_id === $request->user()->id, 404);
+        abort_unless(in_array($order->status, ['paid', 'processing', 'shipped', 'delivered'], true), 422, 'فاکتور پس از پرداخت موفق قابل دریافت است.');
+
+        $order->load('items');
+        $payment = $order->payments()->where('status', 'paid')->latest('id')->first();
+
+        return response()->json([
+            'invoice_number' => 'INV-'.str_pad((string) $order->id, 8, '0', STR_PAD_LEFT),
+            'issued_at' => ($order->paid_at ?? $order->created_at)->toISOString(),
+            'store' => [
+                'name' => config('shop.invoice.name'),
+                'phone' => config('shop.invoice.phone'),
+                'address' => config('shop.invoice.address'),
+            ],
+            'customer' => [
+                'name' => $order->recipient,
+                'phone' => $order->phone,
+                'province' => $order->province,
+                'city' => $order->city,
+                'address' => $order->address,
+                'postal_code' => $order->postal_code,
+            ],
+            'order' => [
+                'id' => $order->id,
+                'status' => $order->status,
+                'total' => (int) $order->total,
+                'paid_at' => optional($order->paid_at)->toISOString(),
+            ],
+            'items' => $order->items->map(fn ($item) => [
+                'name' => $item->product_name,
+                'price' => (int) $item->price,
+                'quantity' => (int) $item->quantity,
+                'total' => (int) $item->price * (int) $item->quantity,
+            ])->values(),
+            'payment' => $payment ? [
+                'gateway' => $payment->gateway,
+                'tracking_code' => $payment->authority,
+                'reference' => $payment->ref_id,
+                'amount' => (int) $payment->amount,
+                'status' => $payment->status,
+            ] : null,
+        ]);
+    }
+
+    /**
      * ثبت سفارش از روی سبد خرید.
      * سفارش با وضعیت pending_payment ساخته می‌شود و موجودی همین‌جا کم می‌شود؛
      * پرداخت در PaymentController انجام می‌شود.
