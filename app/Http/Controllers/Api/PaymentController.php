@@ -56,7 +56,7 @@ class PaymentController extends Controller
             return $payment;
         });
 
-        if ($payment?->status === 'paid') {
+        if ($payment?->status === 'paid' && $payment->wasChanged('status')) {
             $sms->sendOrderStatus($payment->order);
         }
 
