@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\Order;
-use Illuminate\\Support\\Facades\\Log;
-use Illuminate\\Support\\Facades\\Http;
+use App\Models\Order;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
 
