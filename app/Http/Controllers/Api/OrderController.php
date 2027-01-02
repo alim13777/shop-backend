@@ -32,6 +32,7 @@ class OrderController extends Controller
         abort_unless($order->status === 'pending_payment', 422, 'فقط سفارش پرداخت‌نشده قابل لغو است.');
 
         $order->cancel();
+        $sms->sendOrderStatus($order);
 
         return $order->load('items');
     }
