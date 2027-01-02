@@ -27,6 +27,15 @@ class CatalogController extends Controller
             });
     }
 
+    public function launchProduct()
+    {
+        return Product::with('category')
+            ->where('is_active', true)
+            ->where('is_launch_featured', true)
+            ->whereNotNull('launch_at')
+            ->first();
+    }
+
     public function products(Request $request)
     {
         $query = Product::with('category')->where('is_active', true);
