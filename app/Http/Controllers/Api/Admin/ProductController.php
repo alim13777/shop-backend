@@ -27,6 +27,9 @@ class ProductController extends Controller
         $data['image'] = $request->hasFile('image') ? $this->storeFile($request->file('image')) : null;
 
         $product = Product::create($data);
+        if ($product->is_launch_featured) {
+            Product::where('id', '!=', $product->id)->update(['is_launch_featured' => false, 'launch_at' => null]);
+        }
         $this->applyCover($request, $product, $this->storeExtraImages($request, $product));
 
         return response()->json($product->load(['category', 'images']), 201);
@@ -42,6 +45,9 @@ class ProductController extends Controller
         }
 
         $product->update($data);
+        if ($product->is_launch_featured) {
+            Product::where('id', '!=', $product->id)->update(['is_launch_featured' => false, 'launch_at' => null]);
+        }
         $this->applyCover($request, $product, $this->storeExtraImages($request, $product));
 
         return $product->load(['category', 'images']);
@@ -89,6 +95,8 @@ class ProductController extends Controller
             'price' => ['required', 'integer', 'min:0'],
             'stock' => ['required', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
+            'is_launch_featured' => ['nullable', 'boolean'],
+            'launch_at' => [$request->boolean('is_launch_featured') ? 'required' : 'nullable', 'date'],
             'image' => ['nullable', 'image', 'max:2048'],
             'images' => ['nullable', 'array', 'max:'.max(0, $room)],
             'images.*' => ['image', 'max:2048'],
@@ -107,6 +115,8 @@ class ProductController extends Controller
 
         unset($data['image'], $data['images'], $data['cover']);
         $data['is_active'] = $request->boolean('is_active', true);
+        $data['is_launch_featured'] = $request->boolean('is_launch_featured');
+        $data['launch_at'] = $data['is_launch_featured'] ? $request->input('launch_at') : null;
 
         return $data;
     }
