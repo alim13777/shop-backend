@@ -50,7 +50,7 @@ class MelipayamakSms
 
         $response = Http::asForm()
             ->timeout(20)
-            ->post('https://rest.payamak-panel.com/api/SendSMS/SendSimpleSMS2', [
+            ->post('https://rest.payamak-panel.com/api/SendSMS/SendSMS', [
                 'username' => $username,
                 'password' => $password,
                 'from' => $from,
